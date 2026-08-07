@@ -152,7 +152,35 @@ confirm exact hex/logo with the client. All tokens live in `app/globals.css` `@t
 | `--color-surface-alt` | `#f6f6f7` | alternating sections |
 | `--color-border` | `#e6e6e8` | hairlines |
 | Heading / body font | Geist (scaffold default) 🔲 | swap in `app/layout.tsx` if client has a font |
-| Logo | placeholder wordmark 🔲 | `components/ui/Logo.tsx` — replace with real asset in `/public` |
+| Logo | **real artwork, 2026-08-07** | `components/ui/Logo.tsx` → `/public/brand/*` |
+
+**Brand assets.** Client-supplied originals are in `website/logos/` (JPGs with baked-in
+backgrounds). The processed, background-removed, trimmed PNGs the app actually uses are
+in `website/public/brand/`:
+
+| File | What it is | Use on |
+|---|---|---|
+| `logo-primary.png` | bomb + BOMB SQUAD BASEBALL lockup | anything — white type, dark outline reads on both |
+| `wordmark-on-light.png` | script wordmark, **dark** ink | light surfaces |
+| `wordmark-on-dark.png` | script wordmark, **light** ink | dark surfaces (footer, email header) |
+| `wordmark-red.png` | red-fill script alternate | unused, available |
+| `monogram-b.png` | script B | favicon, app icons, tight squares |
+| `og-image.png` | 1200×630 social share card | generated, referenced from root metadata |
+| `jersey-front-back.png`, `hat.png` | uniform mockups | store product art |
+| `team-badge-8u.png` | 8U 2026 team badge | `teams.logo_url` |
+| `bunker.png` | "The Bunker" facility mark | **unused** — the facility has no page (cage booking is out of scope) |
+
+The `Logo` component takes `variant` (`lockup` / `wordmark` / `monogram`), `onDark`, and
+`height`. Naming says which SURFACE a mark belongs on, not what colour the ink is —
+`wordmark-on-dark` is the light-ink one.
+
+> Backgrounds were removed by flood-filling inward from the corners, not by
+> thresholding light pixels — one wordmark has a white letter fill that a global
+> "make white transparent" pass would have eaten.
+>
+> `app/favicon.ico` must be saved in **RGBA**; an RGB-encoded ICO fails the production
+> build with "The PNG is not in RGBA format!" (it builds fine in dev, so this only
+> surfaces at deploy time).
 | Brand voice / tone | _TBD_ 🔲 | for marketing copy |
 
 > To rebrand: edit the hex values in `app/globals.css` (one place) and swap

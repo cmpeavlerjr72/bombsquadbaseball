@@ -1,6 +1,6 @@
 import "server-only";
 
-import { serverEnv } from "@/lib/env";
+import { publicEnv, serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -29,22 +29,35 @@ export type EmailMessage = {
 
 export type SendResult = { ok: boolean; error?: string };
 
-/** Minimal branded HTML wrapper so notification mail is not a wall of text. */
+/**
+ * Minimal branded HTML wrapper so notification mail is not a wall of text.
+ *
+ * The logo is referenced by absolute URL because an email client has no site
+ * to resolve a relative path against. It sits on the dark brand ground, and a
+ * text fallback in the `alt` covers the many clients that block images by
+ * default — the header still reads as Bomb Squad either way.
+ */
 function wrapHtml(subject: string, text: string): string {
   const paragraphs = text
     .split("\n\n")
     .map((p) => `<p style="margin:0 0 16px;line-height:1.6;">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
 
+  const logoUrl = `${publicEnv.siteUrl}/brand/wordmark-on-dark.png`;
+
   return `<!doctype html>
 <html><body style="margin:0;background:#f6f6f7;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0a0a0a;">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e6e6e8;border-radius:12px;overflow:hidden;">
-    <div style="background:#ba0c2f;padding:16px 24px;">
-      <span style="color:#ffffff;font-weight:800;letter-spacing:.02em;text-transform:uppercase;">Bomb Squad Baseball</span>
+    <div style="background:#0a0a0a;padding:20px 24px;text-align:center;">
+      <img src="${logoUrl}" alt="Bomb Squad Baseball" width="200" height="53"
+           style="display:inline-block;max-width:200px;height:auto;border:0;color:#ffffff;font-weight:800;text-transform:uppercase;">
     </div>
-    <div style="padding:24px;">
+    <div style="border-top:4px solid #ba0c2f;padding:24px;">
       <h1 style="margin:0 0 16px;font-size:18px;">${escapeHtml(subject)}</h1>
       ${paragraphs}
+    </div>
+    <div style="border-top:1px solid #e6e6e8;padding:16px 24px;font-size:12px;color:#5b5b5b;">
+      <a href="${publicEnv.siteUrl}" style="color:#ba0c2f;text-decoration:none;">${publicEnv.siteUrl.replace(/^https?:\/\//, "")}</a>
     </div>
   </div>
 </body></html>`;

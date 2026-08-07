@@ -102,7 +102,7 @@ export function PortalNav({
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
         <Link href="/dashboard" aria-label="Dashboard">
-          <Logo />
+          <Logo height={36} priority />
         </Link>
         <button
           type="button"
@@ -133,7 +133,7 @@ export function PortalNav({
           />
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <Logo />
+              <Logo height={36} priority />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -163,7 +163,7 @@ export function PortalNav({
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
         <div className="border-b border-border px-4 py-4">
           <Link href="/dashboard" aria-label="Dashboard">
-            <Logo />
+            <Logo height={36} priority />
           </Link>
         </div>
         {links}

@@ -27,6 +27,7 @@ export async function addProduct(formData: FormData) {
     description: String(formData.get("description") ?? "").trim() || null,
     category,
     price_cents: priceCents,
+    image_url: String(formData.get("image_url") ?? "").trim() || null,
     is_gift_card: category === "gift-cards",
   });
 

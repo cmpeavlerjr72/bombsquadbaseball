@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="w-full max-w-md">
           <div className="mb-6 flex justify-center">
             <Link href="/" aria-label={site.name}>
-              <Logo />
+              <Logo height={72} priority />
             </Link>
           </div>
 

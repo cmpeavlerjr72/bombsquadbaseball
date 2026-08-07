@@ -55,6 +55,17 @@ export default async function CoachTeamPage({
 
   return (
     <>
+      {team.logo_url && (
+        <div className="mb-4 flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={team.logo_url}
+            alt={`${team.name} logo`}
+            className="h-16 w-16 rounded-lg object-contain"
+          />
+        </div>
+      )}
+
       <PageHeader
         title={team.name}
         description={[team.age_division, team.season].filter(Boolean).join(" · ")}

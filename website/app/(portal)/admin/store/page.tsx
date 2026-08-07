@@ -111,6 +111,12 @@ export default async function AdminStorePage({
             <FormField label="Price" name="price" required placeholder="45.00" />
             <FormTextarea label="Description" name="description" rows={2} />
             <FormField
+              label="Image URL"
+              name="image_url"
+              placeholder="/brand/jersey-front-back.png"
+              hint="Optional. The uniform and hat artwork is already available at /brand/jersey-front-back.png and /brand/hat.png."
+            />
+            <FormField
               label="Sizes"
               name="variants"
               placeholder="YS, YM, YL, S, M, L, XL"

@@ -148,6 +148,13 @@ export default async function AdminTeamPage({
                   defaultValue={team.age_division ?? ""}
                 />
                 <FormField label="Season" name="season" defaultValue={team.season ?? ""} />
+                <FormField
+                  label="Team logo URL"
+                  name="logo_url"
+                  defaultValue={team.logo_url ?? ""}
+                  placeholder="/brand/team-badge-8u.png"
+                  hint="Optional. Shown on the team's pages."
+                />
               </div>
               <FormTextarea
                 label="Description"

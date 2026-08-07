@@ -60,6 +60,22 @@ export default async function StorePage({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((product) => (
               <Card key={product.id}>
+                {/* Product art is optional; the card reads fine without it, so
+                    the block is skipped entirely rather than showing a
+                    placeholder box. Images come from arbitrary URLs set by an
+                    admin, so a plain <img> avoids maintaining an allowlist. */}
+                {product.image_url && (
+                  <div className="mb-3 -mx-2 -mt-2 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-surface-alt">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      loading="lazy"
+                      className="h-full w-full object-contain p-2"
+                    />
+                  </div>
+                )}
+
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="font-bold text-ink">{product.name}</h2>
                   {product.is_gift_card && <Badge tone="primary">Gift card</Badge>}

@@ -126,6 +126,7 @@ export async function saveTeam(formData: FormData) {
     age_division: String(formData.get("age_division") ?? "").trim() || null,
     season: String(formData.get("season") ?? "").trim() || null,
     description: String(formData.get("description") ?? "").trim() || null,
+    logo_url: String(formData.get("logo_url") ?? "").trim() || null,
   });
 
   revalidatePath(`/admin/teams/${teamId}`);

@@ -16,7 +16,7 @@ export function PublicHeader() {
       <Container>
         <div className="flex items-center justify-between gap-4 py-3">
           <Link href="/" aria-label={site.name}>
-            <Logo />
+            <Logo height={44} priority />
           </Link>
 
           <nav className="hidden items-center gap-6 sm:flex" aria-label="Main">
@@ -51,8 +51,9 @@ export function PublicFooter() {
       <Container>
         <div className="flex flex-col gap-6 py-10 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-sm">
-            <p className="text-lg font-extrabold uppercase tracking-tight">{site.name}</p>
-            <p className="mt-2 text-sm text-white/70">{site.tagline}</p>
+            {/* Light-ink wordmark: the dark-ink one would vanish on this ground. */}
+            <Logo variant="wordmark" onDark height={44} />
+            <p className="mt-3 text-sm text-white/70">{site.tagline}</p>
           </div>
 
           <div className="text-sm text-white/70">
