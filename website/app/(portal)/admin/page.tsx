@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/layout/PortalShell";
+import { HeroBand } from "@/components/layout/PortalShell";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard, StatGrid } from "@/components/ui/StatCard";
 import { requireAdmin } from "@/lib/auth";
@@ -53,9 +54,20 @@ export default async function AdminHomePage() {
 
   return (
     <>
-      <PageHeader
-        title="Administrator dashboard"
-        description="Everything about the organization in one place."
+      <HeroBand
+        eyebrow="Administration"
+        title="Organization control panel"
+        subtitle="Players, teams, events, money, and everyone's access — all from here."
+        actions={
+          <>
+            <Button href="/admin/people" variant="outline" size="sm">
+              Invite someone
+            </Button>
+            <Button href="/admin/events/new" size="sm">
+              New event
+            </Button>
+          </>
+        }
       />
 
       <StatGrid>

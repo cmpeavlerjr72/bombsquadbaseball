@@ -5,27 +5,28 @@
 /*  This is the ONE place to change the brand palette. Everything in   */
 /*  the app references these tokens (bg-primary, text-ink, etc.).      */
 /*  Swap these hex values to rebrand the whole site.                   */
-/*                                                                    */
-/*  🔲 Working values pending the client's official brand guide.       */
 /* ------------------------------------------------------------------ */
 @theme {
   --color-primary: #ba0c2f; /* Bomb Squad red */
   --color-primary-dark: #8e0a24; /* hover / pressed */
   --color-primary-light: #e11d3f; /* accents on dark backgrounds */
 
-  --color-ink: #0a0a0a; /* near-black: body text + dark sections */
+  --color-ink: #0a0a0a; /* near-black: body text + dark chrome */
+  --color-ink-soft: #16161a; /* raised panels on dark */
+  --color-ink-line: #2a2a30; /* hairlines on dark */
   --color-muted: #5b5b5b; /* secondary text */
 
   --color-surface: #ffffff; /* page / card background */
-  --color-surface-alt: #f6f6f7; /* app background, alternating sections */
+  --color-surface-alt: #f4f4f6; /* app background, alternating sections */
   --color-border: #e6e6e8; /* hairlines */
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display-face);
 }
 
 body {
-  background: var(--color-surface);
+  background: var(--color-surface-alt);
   color: var(--color-ink);
   font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   /* §22 keep content clear of the notch / home indicator on phones */
@@ -33,15 +34,94 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
-/* Visible keyboard focus everywhere. Accessibility is a stated requirement,
-   and removing the default outline without a replacement breaks it. */
+/* ------------------------------------------------------------------ */
+/*  TYPOGRAPHY                                                         */
+/*  Headings use a condensed athletic face to echo the logo's bold     */
+/*  brush lettering; body copy stays on the neutral sans so forms,     */
+/*  tables, and long text remain easy to read.                         */
+/*  Applied globally rather than per-component so a font change is a   */
+/*  one-file edit.                                                     */
+/* ------------------------------------------------------------------ */
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: 0.01em;
+}
+
+h1 {
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/*  BRAND SURFACES                                                     */
+/* ------------------------------------------------------------------ */
+
+/* Dark chrome used by the sidebar, hero bands, and the auth screen.
+   A red glow in one corner stops large dark areas looking like flat black.
+
+   The red is written as a literal rgb() rather than color-mix(): the build
+   wraps any color-mix() in an @supports block that overrides the fallback, so
+   if the inner value fails to parse the entire background is dropped and the
+   panel silently renders with no background at all. Not worth the risk for a
+   tint that never changes. */
+.brand-dark {
+  /* background-color and background-image are set separately on purpose. As a
+     single `background` shorthand, one unsupported gradient value invalidates
+     the whole declaration and the panel renders with no background at all.
+     Split like this, the dark base always survives and the gradients are
+     progressive enhancement. */
+  background-color: #0a0a0a;
+  background-image:
+    radial-gradient(circle at 15% 0%, rgb(186 12 47 / 0.30) 0%, transparent 55%),
+    linear-gradient(160deg, #1a1a20 0%, #0a0a0a 60%, #000000 100%);
+}
+
+/* Diagonal pinstripes, a nod to baseball flannels. Deliberately faint —
+   it should register as texture, not pattern. */
+.brand-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.035) 0px,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 9px
+  );
+}
+
+/* The red rule that sits under dark bands, echoing the logo's underline. */
+.brand-rule {
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-primary-light) 45%,
+    var(--color-primary) 100%
+  );
+}
+
+/* Angled accent, picking up the italic slant of the wordmark. */
+.brand-slant {
+  transform: skewX(-12deg);
+}
+
+/* ------------------------------------------------------------------ */
+/*  ACCESSIBILITY                                                      */
+/* ------------------------------------------------------------------ */
+
+/* Visible keyboard focus everywhere. Removing the default outline
+   without a replacement breaks keyboard navigation. */
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-/* iOS zooms the page when a focused input's font is under 16px. Setting the
-   base size here avoids that on every form in the app. */
+/* On dark chrome the red outline is too low-contrast to see. */
+.brand-dark :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* iOS zooms the page when a focused input's font is under 16px. */
 input,
 select,
 textarea {
@@ -56,7 +136,6 @@ textarea {
   }
 }
 
-/* Respect a user's reduced-motion preference. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

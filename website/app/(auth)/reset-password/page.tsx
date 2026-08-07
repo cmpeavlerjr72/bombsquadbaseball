@@ -14,17 +14,23 @@ export const metadata: Metadata = { title: "Choose a new password" };
 export default async function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; invited?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, invited } = await searchParams;
+
+  // The same screen serves a forgotten password and a fresh invite; only the
+  // wording differs, and an invited coach should not be told to "reset".
+  const isInvite = invited === "1";
 
   return (
     <>
       <h1 className="text-xl font-extrabold tracking-tight text-ink">
-        Choose a new password
+        {isInvite ? "Welcome to Bomb Squad" : "Choose a new password"}
       </h1>
       <p className="mt-1 text-sm text-muted">
-        Enter a new password for your account.
+        {isInvite
+          ? "Set a password to finish setting up your account."
+          : "Enter a new password for your account."}
       </p>
 
       {error && (
@@ -48,7 +54,7 @@ export default async function ResetPasswordPage({
           required
         />
         <Button type="submit" className="w-full">
-          Update password
+          {isInvite ? "Set password and continue" : "Update password"}
         </Button>
       </form>
     </>

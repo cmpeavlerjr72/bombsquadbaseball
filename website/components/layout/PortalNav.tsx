@@ -10,9 +10,12 @@ import type { NavSection } from "@/content/nav";
 /**
  * PortalNav — the signed-in navigation.
  *
- * A fixed sidebar on desktop, a slide-over drawer on mobile. Nav items are
- * filtered on the server (see PortalShell) so this component only renders what
- * it is given and never needs to know about roles.
+ * Dark chrome, light content: the sidebar and hero bands carry the brand while
+ * rosters, tables, and forms stay on white where they are easiest to read.
+ * A fixed sidebar on desktop, a slide-over drawer on mobile.
+ *
+ * Nav items are filtered on the server (see PortalShell), so this component
+ * renders what it is given and never needs to know about roles.
  */
 export function PortalNav({
   sections,
@@ -37,10 +40,10 @@ export function PortalNav({
   }, [open]);
 
   const links = (
-    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
       {sections.map((section) => (
         <div key={section.title}>
-          <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+          <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/40">
             {section.title}
           </p>
           <ul className="space-y-0.5">
@@ -54,12 +57,19 @@ export function PortalNav({
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`group relative flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-all ${
                       active
-                        ? "bg-primary text-white"
-                        : "text-ink hover:bg-surface-alt"
+                        ? "bg-primary text-white shadow-[0_2px_12px_rgba(186,12,47,0.45)]"
+                        : "text-white/70 hover:bg-white/[0.07] hover:text-white"
                     }`}
                   >
+                    {/* Red tick on the active item, echoing the logo's slant. */}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r bg-primary-light"
+                      />
+                    )}
                     <span>{item.label}</span>
                     {item.badge === "unread" && unreadCount > 0 && (
                       <span
@@ -81,15 +91,15 @@ export function PortalNav({
   );
 
   const footer = (
-    <div className="border-t border-border px-4 py-3">
-      <p className="truncate text-sm font-semibold text-ink">{userName}</p>
-      <p className="text-xs text-muted">{roleLabel}</p>
-      <div className="mt-3 flex items-center gap-3 text-xs">
-        <Link href="/account" className="font-semibold text-primary hover:underline">
+    <div className="border-t border-ink-line px-4 py-4">
+      <p className="truncate text-sm font-semibold text-white">{userName}</p>
+      <p className="text-xs uppercase tracking-wider text-primary-light">{roleLabel}</p>
+      <div className="mt-3 flex items-center gap-4 text-xs">
+        <Link href="/account" className="font-semibold text-white/70 hover:text-white">
           My account
         </Link>
         <form action="/auth/signout" method="post">
-          <button type="submit" className="font-semibold text-muted hover:text-ink">
+          <button type="submit" className="font-semibold text-white/50 hover:text-white">
             Sign out
           </button>
         </form>
@@ -100,16 +110,16 @@ export function PortalNav({
   return (
     <>
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
+      <header className="brand-dark sticky top-0 z-30 flex items-center justify-between px-4 py-3 lg:hidden">
         <Link href="/dashboard" aria-label="Dashboard">
-          <Logo height={36} priority />
+          <Logo height={34} priority />
         </Link>
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
           aria-expanded={open}
-          className="relative rounded-md border border-border p-2 text-ink"
+          className="relative rounded-md border border-white/20 p-2 text-white"
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -120,6 +130,7 @@ export function PortalNav({
             </span>
           )}
         </button>
+        <span aria-hidden="true" className="brand-rule absolute inset-x-0 bottom-0 h-0.5" />
       </header>
 
       {/* Mobile drawer */}
@@ -129,16 +140,16 @@ export function PortalNav({
             type="button"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-ink/50"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
           />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <Logo height={36} priority />
+          <div className="brand-dark brand-stripes absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col shadow-2xl">
+            <div className="flex items-center justify-between border-b border-ink-line px-4 py-3">
+              <Logo height={34} priority />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close menu"
-                className="rounded-md p-2 text-muted hover:text-ink"
+                className="rounded-md p-2 text-white/60 hover:text-white"
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                   <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -160,14 +171,15 @@ export function PortalNav({
       )}
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
-        <div className="border-b border-border px-4 py-4">
+      <aside className="brand-dark brand-stripes fixed inset-y-0 left-0 hidden w-64 flex-col lg:flex">
+        <div className="relative border-b border-ink-line px-4 py-5">
           <Link href="/dashboard" aria-label="Dashboard">
-            <Logo height={36} priority />
+            <Logo height={38} priority />
           </Link>
         </div>
         {links}
         {footer}
+        <span aria-hidden="true" className="brand-rule absolute inset-y-0 right-0 w-0.5" />
       </aside>
     </>
   );

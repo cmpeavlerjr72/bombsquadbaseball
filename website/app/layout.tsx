@@ -1,10 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Oswald } from "next/font/google";
 import "./globals.css";
 import { site } from "@/content/site.config";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+/**
+ * Display face for headings — condensed and athletic, to sit alongside the
+ * logo's brush lettering. Swap this one import to change every heading;
+ * globals.css maps it onto h1/h2/h3 via --font-display.
+ */
+const displayFace = Oswald({
+  variable: "--font-display-face",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+});
 
 export const metadata: Metadata = {
   // Lets the relative OG image path below resolve to an absolute URL, which is
@@ -64,9 +75,9 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${displayFace.variable} h-full antialiased`}
     >
-      <body className="min-h-dvh bg-surface text-ink">{children}</body>
+      <body className="min-h-dvh bg-surface-alt text-ink">{children}</body>
     </html>
   );
 }

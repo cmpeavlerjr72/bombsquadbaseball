@@ -14,14 +14,18 @@ export function SectionHeading({
   return (
     <div className={`max-w-2xl ${alignment}`}>
       {eyebrow && (
-        <p className="mb-2 text-sm font-bold uppercase tracking-wider text-primary">
+        <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-primary-light">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+      {/* Inherits colour from the section so the same heading works on the
+          light and dark grounds without a variant prop. */}
+      <h2 className="text-3xl leading-tight font-bold text-current sm:text-5xl">
         {title}
       </h2>
-      {subtitle && <p className="mt-4 text-lg text-muted">{subtitle}</p>}
+      {subtitle && (
+        <p className="mt-4 text-lg text-current/70">{subtitle}</p>
+      )}
     </div>
   );
 }

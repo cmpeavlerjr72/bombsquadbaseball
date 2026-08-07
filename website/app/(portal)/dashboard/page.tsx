@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/layout/PortalShell";
+import { HeroBand } from "@/components/layout/PortalShell";
 import { EventRsvpRow } from "@/components/portal/EventRsvpRow";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -18,7 +18,7 @@ import { listOutstandingSignatures } from "@/lib/documents";
 import { listMyCoachedTeams } from "@/lib/teams";
 import { unreadCount } from "@/lib/messages";
 import { formatDate, formatMoney } from "@/lib/format";
-import { PLAYER_STATUS_LABELS } from "@/lib/types";
+import { PLAYER_STATUS_LABELS, ROLE_LABELS } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -59,15 +59,21 @@ export default async function DashboardPage({
 
   return (
     <>
-      <PageHeader
+      <HeroBand
+        eyebrow={ROLE_LABELS[profile.role]}
         title={`Welcome back, ${profile.first_name || displayName(profile)}`}
-        description="Your schedule, messages, and everything outstanding in one place."
+        subtitle="Your schedule, messages, and everything outstanding in one place."
         actions={
-          admin ? (
-            <Button href="/admin" variant="ghost" size="sm">
-              Admin dashboard
+          <>
+            {admin && (
+              <Button href="/admin" variant="outline" size="sm">
+                Admin dashboard
+              </Button>
+            )}
+            <Button href="/calendar" size="sm">
+              View calendar
             </Button>
-          ) : null
+          </>
         }
       />
 
