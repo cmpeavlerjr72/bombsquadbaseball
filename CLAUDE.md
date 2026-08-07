@@ -355,3 +355,28 @@ Record notable decisions here with dates so the reasoning survives.
     completion date, payment method, hourly maintenance rate, governing state.
   - **Not yet built** (see §6 for the full list): photo/attachment upload pickers, the
     weekly calendar view, auto-pay, and a registration form-builder UI.
+- **2026-08-07** — **Supabase project connected and schema applied.** Project ref
+  `asuleqaxcyysszgfzfpy`, region **us-west-2**. Verified live: 41 tables with RLS on
+  **all 41**, 93 public + 20 storage policies, 13 enums, 7 storage buckets, the
+  `auth.users` → `profiles` trigger, and the age-division trigger. Anonymous reads of
+  `profiles`/`players`/`charges` return empty and anonymous inserts are rejected (42501).
+  App smoke-tested against the live database: public pages render, protected routes
+  redirect to `/login?next=…`, zero runtime errors.
+  - **Connecting to Postgres is non-obvious for this project.** The direct host
+    `db.<ref>.supabase.co` is **IPv6-only** and does not resolve from this machine, and
+    this is a newer cluster using the **`aws-1-`** pooler prefix rather than `aws-0-`,
+    so every standard connection string fails with "tenant/user not found". What works:
+    ```
+    host aws-1-us-west-2.pooler.supabase.com  port 5432 (session mode, not 6543)
+    user postgres.asuleqaxcyysszgfzfpy        database postgres  ssl required
+    ```
+    Use port 5432 (session mode) for DDL — the 6543 transaction pooler cannot run all of it.
+  - Code pushed to **https://github.com/cmpeavlerjr72/bombsquadbaseball** (branch `main`).
+  - 🔲 **Still needed in the Supabase dashboard** (cannot be set via SQL or the service
+    key — they are GoTrue settings): add `http://localhost:3000/auth/callback` and the
+    production equivalent under Authentication → URL Configuration, or confirmation and
+    password-reset links will bounce. Also note the **default Supabase SMTP only
+    delivers to project team members and is rate-limited to a few emails per hour** —
+    custom SMTP is required before real families register.
+  - 🔲 Stripe keys not supplied yet; `/payments` and `/store` show a "not configured"
+    notice and the checkout button is disabled until `STRIPE_SECRET_KEY` is set.
