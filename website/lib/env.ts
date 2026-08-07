@@ -10,9 +10,16 @@
 
 function required(name: string, value: string | undefined): string {
   if (!value) {
+    const isPublic = name.startsWith("NEXT_PUBLIC_");
     throw new Error(
-      `Missing required environment variable ${name}. ` +
-        `Copy .env.example to .env.local and fill it in.`,
+      `Missing required environment variable ${name}.\n` +
+        `  Local:  copy .env.example to .env.local and fill it in.\n` +
+        `  Render: add it under the service's Environment tab.` +
+        (isPublic
+          ? `\n  NOTE: NEXT_PUBLIC_* values are compiled in at BUILD time. ` +
+            `Adding this variable and restarting will NOT fix it — you must ` +
+            `trigger a new build (Manual Deploy → Clear build cache & deploy).`
+          : ""),
     );
   }
   return value;

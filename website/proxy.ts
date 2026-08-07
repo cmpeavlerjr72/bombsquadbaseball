@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { publicEnv } from "@/lib/env";
 
 /**
  * PROXY — runs before every matched request.
@@ -47,9 +48,17 @@ function isPublic(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  // Read through the validated accessors, not process.env directly. A missing
+  // value here used to be passed straight to Supabase as `undefined`, which
+  // failed with its generic "URL and Key are required" error and no hint about
+  // WHICH variable was missing or where to set it. publicEnv names it.
+  //
+  // Note these are inlined at BUILD time: if they were absent when the app was
+  // built, setting them afterwards and restarting changes nothing — the
+  // deployment has to be rebuilt.
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    publicEnv.supabaseUrl,
+    publicEnv.supabaseAnonKey,
     {
       cookies: {
         getAll() {
