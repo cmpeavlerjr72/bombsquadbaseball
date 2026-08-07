@@ -73,8 +73,10 @@ services:
       # the matching credentials when the client picks a provider.
       - key: EMAIL_PROVIDER
         value: console
+      # The sending domain must be one you have verified with the email
+      # provider, or mail will be rejected or land in spam.
       - key: EMAIL_FROM
-        value: Bomb Squad Baseball <noreply@bombsquadbaseball.com>
+        value: Bomb Squad Baseball <noreply@bombsquadnation.com>
       - key: RESEND_API_KEY
         sync: false
       - key: SMS_PROVIDER

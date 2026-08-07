@@ -18,8 +18,12 @@ export const site = {
   description:
     "Bomb Squad Baseball — team management portal for players, parents, and coaches. Rosters, schedules, attendance, documents, and payments in one place.",
 
-  // --- Contact (🔲 placeholder — confirm with client) ---
-  email: "info@bombsquadbaseball.com",
+  /** Canonical public URL. Keep in sync with NEXT_PUBLIC_SITE_URL. */
+  domain: "bombsquadnation.com",
+  url: "https://bombsquadnation.com",
+
+  // --- Contact (🔲 mailbox not set up yet — confirm with client) ---
+  email: "info@bombsquadnation.com",
   phone: "(555) 012-3456",
   address: {
     line1: "123 Grand Slam Way",

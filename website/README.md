@@ -206,11 +206,53 @@ Your service gets a URL like `https://bombsquad-baseball.onrender.com`. Then:
    update profiles set role = 'super_admin' where email = 'you@example.com';
    ```
 
-### Custom domain
+### Custom domain (bombsquadnation.com, registered at Squarespace)
 
-Add it in Render → Settings → Custom Domains, point the DNS record Render gives you,
-then update `NEXT_PUBLIC_SITE_URL`, the Supabase redirect URLs, and the Stripe webhook
-URL to the new domain, and redeploy.
+**1. Render → Settings → Custom Domains.** Add both:
+
+- `bombsquadnation.com`
+- `www.bombsquadnation.com`
+
+**2. Squarespace → Domains → bombsquadnation.com → DNS → DNS Settings.**
+
+Delete the preset Squarespace records first — a domain bought there ships pointing at
+Squarespace's own servers (`198.185.159.x` / `198.49.23.x`), and leaving them means the
+domain keeps resolving there instead of to Render.
+
+Then add:
+
+| Host | Type | Value |
+|---|---|---|
+| `@` | A | `216.24.57.1` |
+| `www` | CNAME | `bombsquad-baseball.onrender.com` |
+
+Notes:
+
+- Squarespace DNS has no `ALIAS`/`ANAME` support, which is why the apex uses an `A`
+  record to Render's load balancer rather than pointing at the `onrender.com` name.
+- **Delete any `AAAA` records.** Render is IPv4-only and a stale `AAAA` causes
+  intermittent failures that are miserable to diagnose — browsers preferring IPv6 fail
+  while everything else looks fine.
+- Render issues the TLS certificate automatically once DNS resolves. Propagation is
+  usually minutes, occasionally hours.
+
+**3. Set `NEXT_PUBLIC_SITE_URL=https://bombsquadnation.com` in Render, then trigger a new
+build** — not a restart. See gotcha 2 above.
+
+**4. Supabase → Authentication → URL Configuration:**
+
+- Site URL: `https://bombsquadnation.com`
+- Redirect URLs: add `https://bombsquadnation.com/auth/callback` and
+  `https://www.bombsquadnation.com/auth/callback`
+
+Keep the `onrender.com` callback too if you still use that URL for testing.
+
+**5. Stripe → Webhooks:** update the endpoint to
+`https://bombsquadnation.com/api/stripe/webhook` when Stripe is switched on.
+
+**6. Email sending domain.** `EMAIL_FROM` is set to `noreply@bombsquadnation.com`. Before
+enabling a real provider, verify the domain with them and add their SPF/DKIM records in
+Squarespace DNS — otherwise notification email is rejected or silently spam-filed.
 
 ---
 
