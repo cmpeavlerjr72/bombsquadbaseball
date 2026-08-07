@@ -1,0 +1,87 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+#
+# In the Render dashboard: New → Blueprint → pick this repo. Render reads this
+# file and creates the service with the right settings, then prompts for the
+# secrets below (none of which are stored here).
+#
+# You can also create the service by hand; see website/README.md for the same
+# settings entered manually.
+
+services:
+  - type: web
+    name: bombsquad-baseball
+    runtime: node
+
+    # PLAN. `free` spins the service down after ~15 minutes idle, so the first
+    # visit afterwards takes roughly a minute to respond. That is fine while
+    # you are setting things up and bad for real families — switch to `starter`
+    # (about $7/month) before launch. Per the agreement, hosting is the
+    # client's recurring cost.
+    plan: free
+
+    # The Supabase project is in us-west-2, so Oregon keeps the database
+    # round-trip short.
+    region: oregon
+
+    # IMPORTANT: the Next.js app lives in /website, not the repo root.
+    rootDir: website
+
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+
+    # `/` returns a 307 redirect, which some health checks treat as a failure.
+    # /login always returns 200 whether or not anyone is signed in.
+    healthCheckPath: /login
+
+    autoDeploy: true
+
+    envVars:
+      # Next 16 requires Node 20.9+.
+      - key: NODE_VERSION
+        value: "22.11.0"
+
+      # --- Supabase -----------------------------------------------------
+      # NEXT_PUBLIC_* values are compiled into the browser bundle at BUILD
+      # time, so changing any of them requires a redeploy, not just a restart.
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+      # --- Site ---------------------------------------------------------
+      # Set to this service's public URL, no trailing slash, e.g.
+      #   https://bombsquad-baseball.onrender.com
+      # Used for auth redirect links, Stripe return URLs, and calendar feeds.
+      # Update it again if you connect a custom domain.
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+
+      # --- Stripe -------------------------------------------------------
+      # Until these are set, /payments and /store show a "not configured"
+      # notice and checkout is disabled. The app still runs.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+
+      # --- Email / SMS --------------------------------------------------
+      # "console" logs instead of sending. Switch to resend / twilio and add
+      # the matching credentials when the client picks a provider.
+      - key: EMAIL_PROVIDER
+        value: console
+      - key: EMAIL_FROM
+        value: Bomb Squad Baseball <noreply@bombsquadbaseball.com>
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMS_PROVIDER
+        value: console
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false

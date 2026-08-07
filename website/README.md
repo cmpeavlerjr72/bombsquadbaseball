@@ -156,17 +156,61 @@ checks permissions first.
 
 ## Deployment (Render)
 
-Deploy as a Node **Web Service**:
+There is a Blueprint at the repo root (`render.yaml`). In Render: **New → Blueprint**,
+pick this repo, and it creates the service and prompts for the secrets.
 
-- Build command: `npm run build`
-- Start command: `npm run start`
-- Add every variable from `.env.example` in the Render dashboard
-- Set `NEXT_PUBLIC_SITE_URL` to the real domain, and add `<domain>/auth/callback` to the
-  Supabase redirect URL list
-- Add `<domain>/api/stripe/webhook` as a Stripe webhook endpoint
+To set it up by hand instead, create a **Web Service** with:
 
-Note that `NEXT_PUBLIC_*` values are baked in at build time, so changing them requires a
-redeploy, not just a restart.
+| Setting | Value |
+|---|---|
+| Runtime | Node |
+| **Root Directory** | **`website`** ← the app is not at the repo root |
+| Build command | `npm ci && npm run build` |
+| Start command | `npm run start` |
+| Health check path | `/login` |
+| Region | Oregon (the Supabase project is in `us-west-2`) |
+
+### Gotchas that will bite you
+
+1. **Root Directory must be `website`.** Leave it blank and the build fails with "no
+   package.json" — the repo root holds `/docs` and this app in `/website`.
+2. **`NEXT_PUBLIC_*` values are compiled into the browser bundle at build time.**
+   Changing one needs a full redeploy, not a restart. This is the usual cause of "I
+   updated the env var and nothing happened."
+3. **Health check on `/`** fails or flaps — `/` returns a 307 redirect. Use `/login`,
+   which is always 200.
+4. **Node 20.9+ is required** by Next 16. `NODE_VERSION` is pinned in the Blueprint and
+   `engines.node` is set in `package.json`.
+5. **Free plan spins down after ~15 minutes idle.** The first request afterwards takes
+   roughly a minute. That also delays Stripe webhooks — Stripe retries, so payments are
+   not lost, but they can take a few minutes to appear. Use the paid plan for production.
+
+### After the first deploy
+
+Your service gets a URL like `https://bombsquad-baseball.onrender.com`. Then:
+
+1. Set `NEXT_PUBLIC_SITE_URL` to that URL (no trailing slash) and **redeploy** — see
+   gotcha 2.
+2. **Supabase → Authentication → URL Configuration:** set Site URL to the Render URL and
+   add `<render-url>/auth/callback` to Redirect URLs. Without this, confirmation and
+   password-reset links bounce.
+3. **Supabase → Authentication → Emails / SMTP:** the built-in mailer only delivers to
+   project team members and is rate-limited to a few messages an hour. Configure custom
+   SMTP before real families register, or their confirmation emails silently never
+   arrive.
+4. **Stripe → Developers → Webhooks:** add `<render-url>/api/stripe/webhook`, subscribe
+   to `checkout.session.completed`, and put the signing secret in
+   `STRIPE_WEBHOOK_SECRET`.
+5. Register through the site, then promote yourself:
+   ```sql
+   update profiles set role = 'super_admin' where email = 'you@example.com';
+   ```
+
+### Custom domain
+
+Add it in Render → Settings → Custom Domains, point the DNS record Render gives you,
+then update `NEXT_PUBLIC_SITE_URL`, the Supabase redirect URLs, and the Stripe webhook
+URL to the new domain, and redeploy.
 
 ---
 
