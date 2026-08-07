@@ -1,1 +1,357 @@
-@AGENTS.md
+# CLAUDE.md — Pratt Baseball Website
+
+> This file is loaded automatically at the start of every Claude Code session in this
+> folder. It is the single source of truth for **what we're building, how we build it,
+> and the rules every session must follow.** Keep it current — if a decision changes,
+> change it here.
+
+---
+
+## 1. Project Overview
+
+We are building a **website for a company that rents out batting cages and manages
+baseball teams.** This is **contracted, paid client work** — treat it as a
+professional deliverable, not a prototype.
+
+- **Client:** _Bomb Squad Baseball_ (confirm official legal/brand name) 🔲
+- **What it is (as of 2026-08-07):** a **members portal** for running a youth travel
+  baseball organization — parent/guardian accounts and player profiles, team and group
+  administration, events with calendars and attendance, an internal messaging inbox,
+  a document centre with e-signatures, Stripe payments, registration, a team store,
+  and reporting. Two public pages only — **sponsors** and **media galleries** — both
+  required by the contract. There is no public marketing site and **no batting-cage
+  booking**: cage reservations are explicitly excluded (requirements §23).
+- **Delivery:** the client dropped the five-phase plan on 2026-08-07 and asked for
+  everything at once. One combined build, one acceptance. See §10.
+- **Guiding reality:** the client *will* ask for changes and tweaks continuously.
+  **Everything we build must be modular and easy to edit.** See §3.
+
+---
+
+## 2. Tech Stack (decided — do not change without discussion)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Framework | **Next.js (App Router)** | Server-rendered → strong SEO + fast first load; handles both marketing and app in one tool. |
+| Language | **TypeScript** | Catches breakage on refactors before the client sees it. Adopt gradually is fine. |
+| Styling | **Tailwind CSS v4** | Brand tokens live in one place (`app/globals.css` `@theme`) → change once, applies everywhere. |
+| Content | **Structured files** (`/content`) | Client data (teams, cages, pricing) separated from code; edits are fast and safe. |
+| Hosting | **Render** | Runs the Next.js app as a Node **Web Service** (build `npm run build`, start `npm run start`); auto-deploys from Git. Supabase + Stripe are host-independent. |
+| Database / Backend | **Supabase** (Postgres) | Client already runs Supabase → reuse it. Holds accounts, cage availability/bookings, and orders. Row-Level Security scopes each row to its owner. Mobile SDKs → reusable by a future native app. |
+| Auth | **Supabase Auth** | Bundled with the DB above; RLS ties each row to the signed-in user. |
+| Payments (later) | **Stripe** | Client already processes payments on Stripe. Plan: hosted **Checkout** + a webhook (Route Handler) that writes paid bookings to Supabase. |
+
+**Future mobile app:** keep data access and business logic **decoupled from UI**
+(in `/lib` and API routes), so a future native app can reuse the same backend instead
+of reimplementing it. Don't bury logic inside React components.
+
+---
+
+## 3. Core Principle: MODULARITY (the most important rule)
+
+The client will request tweaks forever. Optimize every decision for **"how easily can
+this be changed later?"** Concretely:
+
+- **One place to change one thing.** Brand colors, fonts, contact info, hours, nav
+  links, pricing, team data — each lives in a single, obvious, well-named file. Never
+  hard-code these values inside components.
+- **Small, composable components.** Prefer many small components over large ones.
+  A page is assembled from sections; a section from primitives.
+- **Content ≠ code.** Text and data that the client might change live in `/content`,
+  not inline in JSX.
+- **No copy-paste duplication.** If it appears twice, extract it (component, util, or
+  config). DRY is a modularity requirement here, not a nicety.
+- **Design tokens over magic values.** Use Tailwind theme tokens (`bg-primary`), never
+  raw hex codes scattered in markup.
+- **Name for the client, not the developer.** `PricingTable`, `TeamRoster`,
+  `CageBookingForm` — obvious names so the right file is easy to find months later.
+
+When you (Claude) implement anything, briefly note *where the client would go to change
+it later.* If a request would create duplication or hard-coding, flag it and propose the
+modular alternative.
+
+---
+
+## 4. Project Structure (target layout)
+
+All app code lives in **`/website`** (the repo root holds `/docs` and this file).
+
+```
+/website
+  proxy.ts              # Next 16 replacement for middleware: session refresh + route guard
+  /supabase
+    /migrations         # 0001_schema.sql · 0002_rls.sql · 0003_storage.sql
+    seed.sql            # org_settings only — no demo data, plus first-admin snippet
+  /app                  # App Router — routing + layout only (thin)
+    layout.tsx          # fonts, metadata, viewport. NO chrome — route groups own that.
+    globals.css         # ← DESIGN TOKENS (@theme): colors, fonts. Tailwind v4.
+    page.tsx            # signpost: /dashboard when signed in, else /login
+    (auth)/             # login, register, forgot-password, reset-password, check-email
+    (public)/           # sponsors, media, media/[slug] — the only anonymous pages
+    (portal)/           # everything signed-in, wrapped in PortalShell
+      dashboard/ calendar/ events/[id]/ players/ messages/ documents/
+      payments/ store/ registration/ account/ coach/ admin/
+    /api
+      stripe/webhook/          # the ONLY place a charge is marked paid
+      calendar/[token]/        # per-user iCal feed (Google + Apple sync)
+      reports/[key]/           # CSV export
+      attendance/[eventId]/export/
+    auth/callback/ auth/signout/
+  /components
+    /ui                 # brand-agnostic primitives: Button, Card, Badge, Alert,
+                        #   DataTable, StatCard, EmptyState, FormField, Logo 🔲
+    /layout             # PortalShell + PortalNav (client drawer), PublicChrome
+    /portal             # AudiencePicker, PlayerForm, EventRsvpRow, MonthCalendar
+  /content              # ← THE "CHANGE IT HERE" LAYER
+    site.config.ts      # brand name, contact, social 🔲
+    nav.ts              # portal sidebar — add a page here, it appears for the right roles
+    baseball.ts         # positions, uniform sizes, handedness dropdowns
+  /lib                  # data access + business logic, UI-independent (mobile-ready)
+    /supabase           # client.ts (browser) · server.ts · admin.ts (service role)
+    env.ts              # validated env access — never read process.env elsewhere
+    types.ts            # domain types mirroring the schema 1:1
+    auth.ts             # getProfile / requireProfile / requireAdmin / requirePermission
+    permissions.ts      # ← §21 permission keys + per-role DEFAULTS (source of truth)
+    audiences.ts        # shared targeting for events/announcements/messages/documents
+    players teams groups events attendance announcements messages
+    documents payments registration store sponsors media reports evaluations
+    stripe.ts ical.ts format.ts
+    /notify             # email.ts + sms.ts adapters (console driver by default)
+```
+
+Server actions live in `actions.ts` next to each route and are thin wrappers over `/lib`.
+
+Keep `/app` thin (routing + layout), push UI into `/components`, push data into
+`/content`, push logic into `/lib`.
+
+> **Two layers of authorization, on purpose.** Row-Level Security in
+> `0002_rls.sql` is the guarantee — it is what makes "parents see only their own
+> players" true even if a component forgets a check. The `require*` helpers in
+> `lib/auth.ts` are what turn a denial into a sensible redirect. Always add both.
+
+> **Tailwind v4 note:** there is no `tailwind.config.ts`. Colors/fonts are defined as
+> CSS variables inside `@theme { … }` in `app/globals.css`, and used as utilities
+> (`bg-primary`, `text-ink`, `border-border`, `bg-primary/10`). To rebrand, edit those
+> hex values in one place.
+
+---
+
+## 5. Brand & Design Tokens
+
+**Brand:** Bomb Squad · red / white / black (UGA-style). Colors are **working values** —
+confirm exact hex/logo with the client. All tokens live in `app/globals.css` `@theme`.
+
+| Token (CSS var / utility) | Value | Notes |
+|---|---|---|
+| `--color-primary` (`bg-primary`) | `#ba0c2f` | Bomb Squad red |
+| `--color-primary-dark` | `#8e0a24` | hover / pressed |
+| `--color-primary-light` | `#e11d3f` | accents on dark |
+| `--color-ink` (`text-ink`) | `#0a0a0a` | near-black text + dark sections |
+| `--color-muted` | `#5b5b5b` | secondary text |
+| `--color-surface` | `#ffffff` | page / card background |
+| `--color-surface-alt` | `#f6f6f7` | alternating sections |
+| `--color-border` | `#e6e6e8` | hairlines |
+| Heading / body font | Geist (scaffold default) 🔲 | swap in `app/layout.tsx` if client has a font |
+| Logo | placeholder wordmark 🔲 | `components/ui/Logo.tsx` — replace with real asset in `/public` |
+| Brand voice / tone | _TBD_ 🔲 | for marketing copy |
+
+> To rebrand: edit the hex values in `app/globals.css` (one place) and swap
+> `components/ui/Logo.tsx`. Nothing else hard-codes a color.
+
+---
+
+## 6. Feature List — the contract requirements
+
+**Authoritative scope:** `docs/bomb-squad-website-requirements.pdf` (23 sections +
+internal messaging appendix), reproduced as Exhibit A of
+`docs/Bomb Squad Website Development Agreement (Single Delivery).docx`.
+
+**2026-08-07: the client dropped the phased plan and asked for everything at once.**
+The demo site (batting-cage marketing, offer letters, polls, local JSON store) was
+deleted wholesale and rebuilt against Supabase. Cage booking is **out of scope** —
+it is listed under the PDF's §23 Future Enhancements.
+
+Checked = built and compiling against the real schema. Everything starts empty; there
+is deliberately no seed data.
+
+**§1 Accounts · §2 Profiles · §21 Roles**
+- [x] Registration, login/logout, password reset, email verification (Supabase Auth)
+- [x] One account manages multiple players; second guardian by email invite
+- [x] Full player profile incl. medical, uniform sizes, emergency contacts
+- [x] Age division computed from DOB (cutoff configurable in `/admin/settings`)
+- [x] 6 roles + admin-editable permission matrix (`/admin/settings/roles`)
+- [ ] Player photo upload UI (bucket + RLS exist; the picker is not wired)
+
+**§3 Assignment · §4 Teams · §5 Groups · §8 Admin dashboard**
+- [x] Unassigned list, bulk assign, move/remove, tournament-only rosters, search/filter
+- [x] Prospect/Waitlist/Inactive status; teams create/edit/archive; coach assignment
+- [x] Unlimited custom groups, multi-membership; admin control panel
+
+**§9 Events · §10 Calendar · §11 Attendance · §6/§7 Dashboards**
+- [x] 8 event types, every listed field, audience targeting, auto Google Maps link
+- [x] Month grid + mobile agenda; per-user iCal feed for Google/Apple sync
+- [x] RSVP (attending/late/unsure/out), attendance sheet, CSV export, history
+- [x] Parent dashboard (scoped to own players) and coach dashboard + evaluations
+- [ ] Weekly calendar view (monthly + agenda only)
+- [ ] Event file attachments upload UI (table + display exist)
+
+**§12 Announcements · §13 Messaging**
+- [x] Announcements to org/teams/groups with dashboard + email + SMS delivery
+- [x] Internal inbox: no exposed emails, search, archive, pin, read receipts,
+      admin-disabled replies, automatic system messages, audiences that follow rosters
+- [ ] Message attachment upload UI (table + display exist)
+
+**§14 Documents · §15 Payments · §16 Registration · §17 Store**
+- [x] Upload, categories, private storage + signed URLs, e-signature with audit trail
+- [x] Stripe Checkout + webhook, charges vs payments, balances, manual cash/cheque entry
+- [x] Registration + tryout forms, waitlist, approval blocked on unpaid/unsigned
+- [x] Store catalog with size variants, cart checkout, order fulfilment
+- [ ] Auto-pay (table exists; no saved-card flow) · [ ] registration form builder UI
+
+**§18 Sponsors · §19 Media · §20 Reports · §22 Mobile**
+- [x] Public tiered sponsor page; photo/video albums (public once published)
+- [x] 6 reports, on-screen + CSV
+- [x] Responsive throughout, one-click maps, quick RSVP, safe-area insets
+
+**Excluded (§23 Future Enhancements — change-order territory)**
+Cage reservations, private lessons, equipment checkout, volunteer scheduling,
+fundraising tracker, development tracking, recruiting database, native mobile app,
+QR check-in, live scores, weather alerts, push notifications.
+
+---
+
+## 7. Coding Conventions
+
+- **TypeScript everywhere**; type content files and `/lib` functions. Avoid `any`.
+- **Server Components by default**; add `"use client"` only when interactivity requires it.
+- **Styling:** Tailwind utilities + theme tokens. No inline hex; no separate CSS files
+  except `globals.css` and genuine one-offs.
+- **Naming:** components `PascalCase`, files match component name, utils/`camelCase`.
+- **Accessibility:** semantic HTML, alt text, labeled inputs, keyboard-navigable. A
+  local business site should be usable by everyone.
+- **Responsive & mobile-first:** most visitors are on phones.
+- **Comments:** match the surrounding style; explain *why*, not *what*.
+
+---
+
+## 8. How Claude Should Work in This Repo
+
+- **Default to modular.** Before writing code, decide where content/config/logic each
+  belong (§3–4). Call out where the client edits it later.
+- **Confirm scope on ambiguity.** This is client work — if a request is unclear or the
+  feature list doesn't cover it, ask rather than guess.
+- **Confirm before large/irreversible steps** (installing the project, adding paid
+  services, deleting files, deploying).
+- **Keep this file updated.** When we make a real decision (a color is chosen, a feature
+  is confirmed, a library is added), record it here so future sessions inherit it.
+- **Small, reviewable changes.** Prefer focused edits the user can follow over sweeping
+  rewrites.
+
+---
+
+## 9. Commands
+
+```
+npm run dev     # start dev server → http://localhost:3000
+npm run build   # production build (also type-checks + lints)
+npm run start   # serve the production build
+npm run lint    # eslint
+```
+
+---
+
+## 10. Decision Log
+
+Record notable decisions here with dates so the reasoning survives.
+
+- **2026-07-23** — Chose **Next.js + TypeScript + Tailwind + file-based content** over a
+  Vite/React SPA (SEO — the SPA renders a blank shell, bad for local search) and over
+  Astro (project is genuinely app-like: booking, team dashboards, future accounts).
+  Build with logic decoupled from UI to allow a possible future native mobile app.
+- **2026-07-23** — Scaffolded the app (Next 16 / React 19 / **Tailwind v4**). Built a
+  rough placeholder site: Home, About, Cages (+ pricing), Teams (index + per-team
+  roster/schedule/record), Contact. Brand set to Bomb Squad red/white/black
+  (`#ba0c2f`) as working values pending real logo/colors. Contact form and cage
+  booking are placeholder UI only (not wired to a backend yet).
+- **2026-07-23** — Backend decided: **Supabase (Postgres + Auth)** for accounts, cage
+  availability/bookings, and app data — the client already runs Supabase, so we reuse it.
+  **Stripe** confirmed as the payment processor (client already uses it); plan is hosted
+  **Checkout** + a webhook (Next.js Route Handler) that records paid bookings in Supabase.
+  All Supabase/Stripe access lives in `/lib` (typed data layer) + Route Handlers, kept out
+  of components, so a future native app can reuse the same backend. Phasing: (1) fixed-price
+  Payment Links / Checkout now, (2) Supabase DB + Auth when persistent bookings/accounts are
+  needed, (3) cage availability/scheduling + memberships (Stripe Billing + Customer Portal).
+- **2026-07-23** — **Hosting: Render** (previously assumed Vercel). Deploy the Next.js app as
+  a Render **Web Service** (build `npm run build`, start `npm run start`), auto-deploying from
+  Git. Next.js runs as a long-lived Node server here rather than Vercel's serverless/edge model
+  — fine for us (Stripe webhooks + API routes are plain HTTP endpoints; Supabase/Stripe are
+  host-independent). Scheduled jobs (e.g. booking reminders) can use Render Cron Jobs.
+- **2026-07-23** — **Email — leaning Google Workspace** for staff mailboxes (professional,
+  native to the client's existing Gmail), with free Gmail/forwarding as the fallback. **This is
+  the client's call** since they pay the monthly fee — treat as tentative until confirmed 🔲.
+  Separately, **automated/transactional app email** (booking confirmations, receipts, Supabase
+  Auth emails) will use a dedicated email API — provider TBD; logic to live in `/lib/email.ts`
+  and be called from Route Handlers, not components.
+- **2026-07-27** — **Client feature list received** (see §6): accounts, tryout
+  registration → mailing list, coach-assigned offer letters, per-team scheduling,
+  member polls; mirror TeamLinkt but better (teardown in `docs/teamlinkt-research.md`).
+  Built working demos of all of it on a **local JSON store** (`lib/store.ts` →
+  `data/db.json`, gitignored; seed in `lib/seed.ts` — delete db.json to reset) so the
+  client can click real flows before we wire Supabase. **The store is the swap point:**
+  pages/actions only call the typed modules in `/lib`, so moving to Supabase touches
+  `lib/store.ts` + `lib/auth.ts` only. 🔲 Demo auth: players sign in with email only;
+  coach portal uses shared access code `bombsquad` (override via `COACH_ACCESS_CODE`
+  env var) — both replaced by Supabase Auth + roles before launch. Demo accounts:
+  `demo@example.com` (pending offer to accept), `mason.clark@example.com` (12U Fuse
+  member — can RSVP + vote). Membership = accepted offer; content-file rosters remain
+  the display roster until real data flows.
+- **2026-08-03** — **Written requirements + contract drafted.** Client delivered the full
+  requirements PDF (`docs/bomb-squad-website-requirements.pdf`). Drafted a
+  **Software Development Agreement** (`docs/Bomb Squad Website Development Agreement.docx`),
+  modeled on the Blackwell OS agreement (MVPeavLLC/LogansApp): **fixed fee $500**, paid as
+  **5 milestone payments of $100**, each due on acceptance of a phase; 7-day review period;
+  change orders for anything beyond Exhibit A; client owns recurring third-party costs
+  (Supabase, Render, Stripe fees, email/SMS, domain) from first production deploy.
+  Feature list broken into 5 phases (`docs/Bomb Squad Website - Phases of Development.docx`
+  = Exhibit A): **1** Accounts & Player Foundation (accounts, player profiles, roles;
+  responsive as a standing requirement) · **2** Teams, Groups & Administration (player
+  assignment, team mgmt, custom groups, admin dashboard) · **3** Events, Calendars &
+  Attendance (+ parent/coach dashboards) · **4** Communication & Documents (announcements,
+  messaging, internal inbox/email system, document center) · **5** Payments, Registration &
+  Community (Stripe, registration, store, sponsors, media, reports, final polish).
+  The PDF's §23 "Future Enhancements" (incl. cage reservations, mobile app, push
+  notifications) are **excluded** — change-order territory. **Phase 1 target completion
+  date: August 14, 2026 (agreed).** Agreement is otherwise a draft: blanks remain for
+  parties, effective date, Phase 2–5 dates, payment method, hourly rate, governing
+  state 🔲. PDF version generated (docs/…Agreement.pdf) and Taildropped to the user's
+  laptop 2026-08-03 for emailing.
+- **2026-08-07** — **Phases dropped; demo deleted; rebuilt on Supabase.** The client
+  asked for the whole feature list at once rather than in five phases. Consequences:
+  - **The demo site is gone.** Deleted the batting-cage/pricing/marketing pages, the
+    offer-letter and poll features, the local JSON store (`lib/store.ts`, `lib/seed.ts`,
+    `data/db.json`), and all placeholder content. Kept only the UI primitives and the
+    brand tokens. **Cage booking is out of scope** (PDF §23 Future Enhancements).
+  - **Portal-first.** The site is now a members portal: `/` redirects to the dashboard
+    or the login screen. The only anonymous pages are `/sponsors` and `/media`, both
+    required by the contract (§18/§19). There is no public marketing home page.
+  - **Supabase from day one** (not the deferred swap planned on 2026-07-27). Full schema
+    + RLS + Storage policies in `website/supabase/migrations`. Demo auth is gone —
+    real Supabase Auth with email verification and password reset.
+  - **Stripe live in test mode** (Checkout + signed webhook). Email and SMS are adapters
+    in `lib/notify/` with a console driver; set `EMAIL_PROVIDER=resend` /
+    `SMS_PROVIDER=twilio` plus keys to go live. Provider still the client's call 🔲.
+  - **Next.js upgraded 16.2.11 → 16.3.0** to clear 5 high-severity transitive advisories
+    (postcss, sharp, js-yaml, brace-expansion). `npm audit` is now clean. Note Next 16
+    conventions: `middleware.ts` is now **`proxy.ts`** exporting `proxy()`, and
+    `cookies()`/`headers()`/`params`/`searchParams` are **all async**. The bundled docs
+    in `node_modules/next/dist/docs/` are the reference — read them before assuming an
+    API from memory.
+  - **Contract rewritten to single delivery**:
+    `docs/Bomb Squad Website Development Agreement (Single Delivery).docx` (+ the
+    markdown source alongside it). Same $500 fixed fee, now **$150 deposit / $150
+    progress / $200 on acceptance**, one 14-day review period, one target date, and a
+    3-month warranty from acceptance. The five-phase docx and its agreement are kept
+    for history but are superseded. **Still blank 🔲:** parties, effective date, target
+    completion date, payment method, hourly maintenance rate, governing state.
+  - **Not yet built** (see §6 for the full list): photo/attachment upload pickers, the
+    weekly calendar view, auto-pay, and a registration form-builder UI.
