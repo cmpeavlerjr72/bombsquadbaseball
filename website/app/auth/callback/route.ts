@@ -1,13 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { publicEnv } from "@/lib/env";
 
 /**
  * Supabase redirects here from confirmation and password-reset emails with a
  * one-time `code`. Exchanging it establishes the session cookie; without this
  * step a confirmed user would land back on the login screen.
+ *
+ * Redirects are built from `publicEnv.siteUrl`, NOT `request.nextUrl.origin`.
+ * Behind Render's proxy the app sees its own internal bind address, so `origin`
+ * here is `https://localhost:10000` — every redirect out of this route sent the
+ * browser to a dead address, which silently broke both email confirmation and
+ * password reset in production while working perfectly in local dev.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = publicEnv.siteUrl;
   const code = searchParams.get("code");
   const next = searchParams.get("next") ?? "/dashboard";
   const errorDescription = searchParams.get("error_description");

@@ -400,11 +400,40 @@ Record notable decisions here with dates so the reasoning survives.
     ```
     Use port 5432 (session mode) for DDL — the 6543 transaction pooler cannot run all of it.
   - Code pushed to **https://github.com/cmpeavlerjr72/bombsquadbaseball** (branch `main`).
-  - 🔲 **Still needed in the Supabase dashboard** (cannot be set via SQL or the service
-    key — they are GoTrue settings): add `http://localhost:3000/auth/callback` and the
-    production equivalent under Authentication → URL Configuration, or confirmation and
-    password-reset links will bounce. Also note the **default Supabase SMTP only
-    delivers to project team members and is rate-limited to a few emails per hour** —
-    custom SMTP is required before real families register.
+  - ✅ **Redirect URLs configured 2026-08-07** — see the entry below.
+    Note the **default Supabase SMTP only delivers to project team members and is
+    rate-limited to a few emails per hour** — custom SMTP is required before real
+    families register. 🔲
   - 🔲 Stripe keys not supplied yet; `/payments` and `/store` show a "not configured"
     notice and the checkout button is disabled until `STRIPE_SECRET_KEY` is set.
+- **2026-08-07** — **First real signup, and the two bugs it exposed.** The client
+  (Charles Pratt, `bullochbombsquad@outlook.com`) registered and confirmed his email,
+  then could neither sign in nor reset his password. Two independent causes, both now
+  fixed. Both are the kind that work perfectly in local dev and only fail in production.
+  - **Supabase's Redirect URL allowlist was empty.** When `redirect_to` is not on the
+    allowlist GoTrue does not error — it **silently discards it** and falls back to the
+    bare Site URL, dropping our `/auth/callback` path and the `next` param with it. So
+    the emailed link verified the one-time token, dumped the visitor on the home page,
+    and the `code` never reached our callback. Now allowlisted for the apex, `www`, and
+    `localhost:3000` under Authentication → URL Configuration.
+  - **Our own redirects pointed at Render's internal address.** `app/auth/callback` and
+    `app/auth/signout` built their redirects from `request.nextUrl.origin`, which behind
+    Render's proxy is **`https://localhost:10000`** — the container's bind address, dead
+    on the visitor's machine. This broke the success path too, so even a valid link would
+    have failed. Both now use `publicEnv.siteUrl`, the same value `app/(auth)/actions.ts`
+    uses to build the outbound `redirectTo`, so the two ends of the flow cannot drift
+    apart. **Never build a redirect from `nextUrl.origin` in a Route Handler here.**
+    `proxy.ts` is unaffected — its cloned-URL redirects resolve to the public host.
+  - **Diagnosing auth without a dashboard:** the admin API answers most questions —
+    `GET /auth/v1/admin/users` lists accounts with `email_confirmed_at`,
+    `recovery_sent_at`, and `last_sign_in_at` (a null `last_sign_in_at` after a failed
+    login means GoTrue rejected the credentials, not that our session handling broke).
+    `POST /auth/v1/admin/generate_link` reveals the effective `redirect_to` **without
+    sending an email** — the fastest way to test the allowlist. It returns an
+    implicit-flow link though (tokens in the URL fragment), so it does not faithfully
+    reproduce the PKCE `?code=` flow that real emails use.
+  - **Passwords cannot be recovered** — bcrypt in `auth.users.encrypted_password`, one
+    way, service-role key included. Reset or set a new one; never promise to look it up.
+  - ⚠️ **PKCE is same-browser.** `resetPasswordForEmail` stores a code verifier in a
+    cookie on the browser that requested it. Request on a laptop, open the email on a
+    phone, and the exchange fails as "link expired." Expect this to confuse parents.
