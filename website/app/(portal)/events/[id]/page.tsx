@@ -13,6 +13,7 @@ import {
   TableHead,
   TableRow,
 } from "@/components/ui/DataTable";
+import { cancelEvent, cancelSeries } from "@/app/(portal)/admin/actions";
 import { requireProfile } from "@/lib/auth";
 import { getEvent } from "@/lib/events";
 import { getEventAttendance, summarize } from "@/lib/attendance";
@@ -87,6 +88,12 @@ export default async function EventPage({
         <div className="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
           This event has been cancelled.
         </div>
+      )}
+
+      {event.series_id && (
+        <p className="mb-6 text-sm text-muted">
+          Part of a repeating series — each date has its own RSVPs.
+        </p>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -234,6 +241,40 @@ export default async function EventPage({
                   />
                 ))}
               </div>
+            </Card>
+          )}
+
+          {/* §9 staff controls — cancel/restore one date, or the rest of a series */}
+          {staff && (
+            <Card>
+              <h2 className="mb-2 text-lg font-bold text-ink">Manage</h2>
+              <div className="space-y-2">
+                <form action={cancelEvent}>
+                  <input type="hidden" name="event_id" value={event.id} />
+                  <input
+                    type="hidden"
+                    name="cancelled"
+                    value={event.cancelled ? "false" : "true"}
+                  />
+                  <Button type="submit" variant="ghost" size="sm">
+                    {event.cancelled ? "Restore this event" : "Cancel this event"}
+                  </Button>
+                </form>
+
+                {event.series_id && !event.cancelled && (
+                  <form action={cancelSeries}>
+                    <input type="hidden" name="event_id" value={event.id} />
+                    <input type="hidden" name="series_id" value={event.series_id} />
+                    <input type="hidden" name="from_date" value={event.event_date} />
+                    <Button type="submit" variant="ghost" size="sm">
+                      Cancel this + later dates in series
+                    </Button>
+                  </form>
+                )}
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                Cancelled events stay on the calendar marked as cancelled.
+              </p>
             </Card>
           )}
 

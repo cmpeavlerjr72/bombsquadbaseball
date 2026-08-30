@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/PortalShell";
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -22,10 +23,12 @@ export const metadata: Metadata = { title: "Events" };
 export default async function AdminEventsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ past?: string }>;
+  searchParams: Promise<{ past?: string; createdSeries?: string }>;
 }) {
   const params = await searchParams;
   await requirePermission("events.create");
+
+  const createdSeries = Number(params.createdSeries ?? 0);
 
   const today = new Date().toISOString().slice(0, 10);
   const showPast = params.past === "1";
@@ -56,6 +59,12 @@ export default async function AdminEventsPage({
           </>
         }
       />
+
+      {createdSeries > 1 && (
+        <Alert tone="success" className="mb-6">
+          Repeating event created — {createdSeries} dates are now on the calendar.
+        </Alert>
+      )}
 
       {ordered.length === 0 ? (
         <EmptyState

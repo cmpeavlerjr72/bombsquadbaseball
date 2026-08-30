@@ -1,8 +1,6 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { createCheckoutSession } from "@/lib/stripe";
-import { publicEnv } from "@/lib/env";
 import { slugify } from "@/lib/format";
 import type { Order, OrderItem, StoreProduct, StoreVariant } from "@/lib/types";
 
@@ -10,19 +8,15 @@ import type { Order, OrderItem, StoreProduct, StoreVariant } from "@/lib/types";
  * ONLINE STORE — requirements §17 (team apparel, hats, jerseys, bat bags,
  * merchandise, gift cards).
  *
- * Deliberately simple: a catalog with per-size variants and a Stripe Checkout
- * handoff. The order is created as `pending` before Checkout and only becomes
- * `paid` when the webhook confirms, so an abandoned cart never looks like a
- * sale.
+ * Payment runs through Stripe PAYMENT LINKS, not the Stripe API: the
+ * organization creates a link per product in their own Stripe dashboard and
+ * pastes it into /admin/store (they never share API keys with us). Buying
+ * records a `pending` order here, then sends the buyer to the link; staff
+ * match the payment in Stripe (by the order id we pass as
+ * `client_reference_id`) and mark the order paid in /admin/store.
  */
 
 export type ProductWithVariants = StoreProduct & { variants: StoreVariant[] };
-
-export type CartLine = {
-  productId: string;
-  variantId: string | null;
-  quantity: number;
-};
 
 export async function listProducts(
   options: { activeOnly?: boolean; category?: string } = {},
@@ -108,48 +102,45 @@ export async function listAllOrders(): Promise<(Order & { items: OrderItem[] })[
 }
 
 /**
- * Turn a cart into a pending order and hand off to Stripe.
- * Prices are re-read from the database here — never trusted from the client,
- * or a crafted form post could buy a jersey for a penny.
+ * Record a pending order for one product and hand back the product's Stripe
+ * Payment Link to redirect to. The order id rides along as
+ * `client_reference_id`, which Stripe shows on the payment in the dashboard —
+ * that's how staff match a payment to the order here before marking it paid.
+ *
+ * The recorded price is a snapshot for staff reference; what the buyer is
+ * actually charged is whatever the Payment Link says in Stripe.
  */
-export async function checkoutCart(
-  lines: CartLine[],
-  profileId: string,
-  email?: string,
-): Promise<string> {
-  if (lines.length === 0) throw new Error("Your cart is empty.");
+export async function startPaymentLinkOrder(input: {
+  productId: string;
+  variantId: string | null;
+  quantity: number;
+  profileId: string;
+  email?: string;
+}): Promise<string> {
   const supabase = await createClient();
 
-  const products = await listProducts({ activeOnly: true });
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const product = await getProduct(input.productId);
+  if (!product || !product.active) throw new Error("That item is no longer available.");
+  if (!product.payment_link_url) {
+    throw new Error("That item is not available for online purchase yet.");
+  }
 
-  const resolved = lines.flatMap((line) => {
-    const product = byId.get(line.productId);
-    if (!product) return [];
-    const variant = line.variantId
-      ? product.variants.find((v) => v.id === line.variantId)
-      : null;
-    const unitPrice = variant?.price_cents ?? product.price_cents;
-    const quantity = Math.max(1, Math.min(99, line.quantity));
+  const variant = input.variantId
+    ? (product.variants.find((v) => v.id === input.variantId) ?? null)
+    : null;
+  if (input.variantId && !variant) throw new Error("That size is no longer available.");
+  if (variant && variant.stock !== null && variant.stock <= 0) {
+    throw new Error("That size is sold out.");
+  }
 
-    return [
-      {
-        product,
-        variant: variant ?? null,
-        quantity,
-        unitPrice,
-      },
-    ];
-  });
-
-  if (resolved.length === 0) throw new Error("Nothing in your cart is available.");
-
-  const subtotal = resolved.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
+  const quantity = Math.max(1, Math.min(20, Math.trunc(input.quantity) || 1));
+  const unitPrice = variant?.price_cents ?? product.price_cents;
+  const subtotal = unitPrice * quantity;
 
   const { data: order, error } = await supabase
     .from("orders")
     .insert({
-      profile_id: profileId,
+      profile_id: input.profileId,
       status: "pending",
       subtotal_cents: subtotal,
       total_cents: subtotal,
@@ -159,34 +150,27 @@ export async function checkoutCart(
 
   if (error) throw new Error(`Failed to create order: ${error.message}`);
 
-  const { error: itemError } = await supabase.from("order_items").insert(
-    resolved.map((r) => ({
-      order_id: order.id,
-      product_id: r.product.id,
-      variant_id: r.variant?.id ?? null,
-      name: r.product.name,
-      variant_name: r.variant?.name ?? null,
-      quantity: r.quantity,
-      unit_price_cents: r.unitPrice,
-    })),
-  );
+  const { error: itemError } = await supabase.from("order_items").insert({
+    order_id: order.id,
+    product_id: product.id,
+    variant_id: variant?.id ?? null,
+    name: product.name,
+    variant_name: variant?.name ?? null,
+    quantity,
+    unit_price_cents: unitPrice,
+  });
 
   if (itemError) throw new Error(`Failed to save order: ${itemError.message}`);
 
-  const session = await createCheckoutSession({
-    lines: resolved.map((r) => ({
-      name: r.variant ? `${r.product.name} (${r.variant.name})` : r.product.name,
-      amountCents: r.unitPrice,
-      quantity: r.quantity,
-    })),
-    successUrl: `${publicEnv.siteUrl}/store?ordered=1`,
-    cancelUrl: `${publicEnv.siteUrl}/store?canceled=1`,
-    customerEmail: email,
-    metadata: { kind: "order", order_id: order.id, profile_id: profileId },
-  });
-
-  if (!session.url) throw new Error("Stripe did not return a checkout URL.");
-  return session.url;
+  let url: URL;
+  try {
+    url = new URL(product.payment_link_url);
+  } catch {
+    throw new Error("This item's payment link is invalid — please tell the organization.");
+  }
+  url.searchParams.set("client_reference_id", order.id);
+  if (input.email) url.searchParams.set("prefilled_email", input.email);
+  return url.toString();
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +183,7 @@ export async function createProduct(input: {
   category?: string;
   price_cents: number;
   image_url?: string | null;
+  payment_link_url?: string | null;
   is_gift_card?: boolean;
 }): Promise<StoreProduct> {
   const supabase = await createClient();

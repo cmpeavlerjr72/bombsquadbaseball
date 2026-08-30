@@ -1,6 +1,10 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { publicEnv } from "@/lib/env";
+import { slugify } from "@/lib/format";
+import { sponsorTiers } from "@/content/sponsors";
 import type { Sponsor } from "@/lib/types";
 
 /**
@@ -11,16 +15,11 @@ import type { Sponsor } from "@/lib/types";
  * ordering on that page.
  */
 
-/** Ordered biggest-first; edit here to change the tier ladder site-wide. */
-export const SPONSOR_TIERS = [
-  { key: "diamond", label: "Diamond" },
-  { key: "gold", label: "Gold" },
-  { key: "silver", label: "Silver" },
-  { key: "supporter", label: "Supporter" },
-] as const;
+/** The tier ladder lives in content/sponsors.ts — edit names/prices there. */
+export const SPONSOR_TIERS = sponsorTiers;
 
 export function tierLabel(tier: string): string {
-  return SPONSOR_TIERS.find((t) => t.key === tier)?.label ?? "Supporter";
+  return SPONSOR_TIERS.find((t) => t.key === tier)?.label ?? "Sponsor";
 }
 
 export function tierRank(tier: string): number {
@@ -68,9 +67,68 @@ export async function createSponsor(input: {
   blurb?: string | null;
 }): Promise<Sponsor> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("sponsors").insert(input).select().single();
+  const { data, error } = await supabase
+    .from("sponsors")
+    .insert({ ...input, tier: input.tier || "single" })
+    .select()
+    .single();
   if (error) throw new Error(`Failed to add sponsor: ${error.message}`);
   return data;
+}
+
+// ---------------------------------------------------------------------------
+// Logo upload
+// ---------------------------------------------------------------------------
+
+const LOGO_MAX_BYTES = 5 * 1024 * 1024; // matches the sponsors bucket limit
+
+/** Mime → extension for the types the sponsors bucket accepts. */
+const LOGO_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+};
+
+/**
+ * Upload a logo photo to the public `sponsors` bucket and return its CDN URL,
+ * or a human-readable error to show the admin.
+ *
+ * Uses the service-role client on purpose: storage RLS on this bucket checks
+ * `is_admin()`, but the admin UI is gated on the `sponsors.manage` permission,
+ * which an admin may grant to a coach. The action has already authorized the
+ * caller; the two checks must not be allowed to diverge.
+ *
+ * Paths are timestamped and never reused — the bucket has no UPDATE policy,
+ * so overwriting an existing object would fail anyway.
+ */
+export async function uploadSponsorLogo(
+  file: File,
+  sponsorName: string,
+): Promise<{ url: string } | { error: string }> {
+  if (file.size > LOGO_MAX_BYTES) {
+    return { error: "Logo photos must be 5 MB or smaller." };
+  }
+
+  const extension = LOGO_TYPES[file.type];
+  if (!extension) {
+    return {
+      error:
+        "That photo format isn't supported — choose a JPG or PNG. " +
+        "iPhones convert automatically when you pick from your photo library.",
+    };
+  }
+
+  const path = `${Date.now()}-${slugify(sponsorName)}.${extension}`;
+  const supabase = createAdminClient();
+  const { error } = await supabase.storage
+    .from("sponsors")
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) return { error: `Upload failed: ${error.message}` };
+
+  // Public bucket → plain CDN URL, same shape as mediaUrl() in lib/media.ts.
+  return { url: `${publicEnv.supabaseUrl}/storage/v1/object/public/sponsors/${path}` };
 }
 
 export async function updateSponsor(

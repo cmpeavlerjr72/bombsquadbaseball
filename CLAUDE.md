@@ -217,6 +217,7 @@ is deliberately no seed data.
 
 **§9 Events · §10 Calendar · §11 Attendance · §6/§7 Dashboards**
 - [x] 8 event types, every listed field, audience targeting, auto Google Maps link
+- [x] Recurring events (daily/weekly/biweekly/monthly through a date, max 60; see 2026-08-30)
 - [x] Month grid + mobile agenda; per-user iCal feed for Google/Apple sync
 - [x] RSVP (attending/late/unsure/out), attendance sheet, CSV export, history
 - [x] Parent dashboard (scoped to own players) and coach dashboard + evaluations
@@ -232,8 +233,10 @@ is deliberately no seed data.
 **§14 Documents · §15 Payments · §16 Registration · §17 Store**
 - [x] Upload, categories, private storage + signed URLs, e-signature with audit trail
 - [x] Stripe Checkout + webhook, charges vs payments, balances, manual cash/cheque entry
+      (checkout idle until the client ever supplies API keys — see 2026-08-30)
 - [x] Registration + tryout forms, waitlist, approval blocked on unpaid/unsigned
-- [x] Store catalog with size variants, cart checkout, order fulfilment
+- [x] Store catalog with size variants, per-product **Stripe Payment Link** checkout,
+      manual mark-paid + fulfilment (no API keys — see 2026-08-30)
 - [ ] Auto-pay (table exists; no saved-card flow) · [ ] registration form builder UI
 
 **§18 Sponsors · §19 Media · §20 Reports · §22 Mobile**
@@ -437,3 +440,44 @@ Record notable decisions here with dates so the reasoning survives.
   - ⚠️ **PKCE is same-browser.** `resetPasswordForEmail` stores a code verifier in a
     cookie on the browser that requested it. Request on a laptop, open the email on a
     phone, and the exchange fails as "link expired." Expect this to confuse parents.
+- **2026-08-30** — **Client feedback round: Payment Links, recurring events, real
+  sponsor tiers + phone logo upload.** Migrations `0004`–`0006` written **and applied
+  to the live database** the same day (via the aws-1 session pooler; password held by
+  the user, not stored in the repo).
+  - **Store: the client will not share Stripe API keys.** Checkout switched from
+    API-created Checkout sessions to **Stripe Payment Links** he creates in his own
+    dashboard and pastes per product in `/admin/store` (`store_products.payment_link_url`,
+    migration 0004). The storefront is now per-product buy forms (variant + qty); clicking
+    Buy records a `pending` order and redirects to the link with
+    `?client_reference_id=<order id>&prefilled_email=…`, so he can match the payment in
+    Stripe (the admin orders table shows the order-id prefix) and **manually mark orders
+    paid / cancelled / fulfilled** — there is no webhook without keys. `checkoutCart` is
+    gone; `/admin/store` gained a full per-product edit form (links are swappable
+    anytime). Sizes: tell him to add a "Size" custom field on each Payment Link.
+    **§15 payments checkout still uses the Stripe API** and stays in its disabled
+    "not configured" state until keys ever arrive (manual cash/cheque recording works;
+    the webhook's order branch is kept as dead code on purpose). Optional: each Payment
+    Link's confirmation can redirect to `https://bombsquadnation.com/store?ordered=1`.
+  - **Recurring events** (client request): materialized as ordinary `events` rows
+    sharing a `series_id` (migration 0005) — calendar, RSVPs, attendance, and the iCal
+    feed needed zero changes. New-event form has Repeats: daily / weekly / every 2 weeks
+    / monthly (same day-of-month, short months skipped) through an inclusive end date,
+    capped at 60; one batched insert + one notification for the whole series. Event
+    detail page: staff can cancel/restore one occurrence or cancel this-and-later in the
+    series (`cancelEventSeries`). ⚠️ 0005 must be applied before the code deploys —
+    event inserts now always include `series_id`.
+  - **Sponsor tiers are now the real ladder** from the client's packet (screenshot
+    `docs/sponsor-tiers-2026-08-30.png`): Team Champion $1,000+ / Grand Slam $800 /
+    Triple $600 / Double $400 / Single $200 + Family & Player sponsors. Labels, prices,
+    and benefit lists live in **`content/sponsors.ts`** (THE edit file; tier keys need a
+    migration, wording doesn't). Migration 0006 remapped the placeholder keys
+    (diamond→team-champion, …; SA RECYCLING moved) and set default `single`. The public
+    `/sponsors` page gained a "Become a sponsor" section (tier cards + mailto CTA).
+  - **Sponsor logos upload from a phone** ("upload pictures from his phone instead of a
+    URL"): file input (`accept="image/*"`) on `/admin/sponsors` for both new sponsors
+    and a per-row replace-logo + tier-change control; server action uploads via the
+    service-role client to the public `sponsors` bucket (timestamped paths — the bucket
+    has no storage UPDATE policy), URL fallback kept. HEIC is rejected with a friendly
+    message (iOS converts library picks to JPEG automatically). Required
+    `experimental.serverActions.bodySizeLimit: "8mb"` in `next.config.ts` (Next default
+    is 1 MB — this was silently capping document uploads too).

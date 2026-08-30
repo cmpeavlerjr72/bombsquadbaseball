@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveAudiencePlayers, resolveAudienceRecipients, emailable, smsable } from "@/lib/audiences";
 import { sendBulkEmail } from "@/lib/notify/email";
 import { sendBulkSms } from "@/lib/notify/sms";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatTime, parseDateOnly } from "@/lib/format";
 import type {
   AttendanceStatus,
   AudienceSelection,
@@ -258,37 +258,140 @@ export type EventInput = {
   rsvp_required?: boolean;
 };
 
+export type RepeatFrequency = "daily" | "weekly" | "biweekly" | "monthly";
+
+export type RecurrenceInput = {
+  frequency: RepeatFrequency;
+  /** Inclusive "YYYY-MM-DD" last date the series may reach. */
+  until: string;
+};
+
+/** How each frequency reads in emails and notices. */
+export const REPEAT_LABELS: Record<RepeatFrequency, string> = {
+  daily: "daily",
+  weekly: "weekly",
+  biweekly: "every 2 weeks",
+  monthly: "monthly",
+};
+
+/** A season of twice-a-week practices fits well inside this. */
+const MAX_OCCURRENCES = 60;
+
+/**
+ * All the dates a recurrence covers, first date included, capped at
+ * MAX_OCCURRENCES. Date-only strings throughout — same local-midnight rules
+ * as parseDateOnly, so no timezone can shift an occurrence a day.
+ */
+export function expandRecurrence(
+  startDate: string,
+  recurrence: RecurrenceInput,
+): string[] {
+  const start = parseDateOnly(startDate);
+  const until = parseDateOnly(recurrence.until);
+  const dates: string[] = [];
+
+  if (recurrence.frequency === "monthly") {
+    // Same day-of-month each month. Months without that day (the 29th–31st)
+    // are skipped rather than shifted so nothing lands on a surprise date.
+    const day = start.getDate();
+    for (let i = 0; dates.length < MAX_OCCURRENCES; i += 1) {
+      const candidate = new Date(start.getFullYear(), start.getMonth() + i, day);
+      if (candidate > until) break;
+      if (candidate.getDate() !== day) continue; // rolled into the next month
+      dates.push(toDateOnly(candidate));
+    }
+    return dates;
+  }
+
+  const stepDays =
+    recurrence.frequency === "daily" ? 1 : recurrence.frequency === "weekly" ? 7 : 14;
+  for (let i = 0; dates.length < MAX_OCCURRENCES; i += 1) {
+    const candidate = new Date(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate() + i * stepDays,
+    );
+    if (candidate > until) break;
+    dates.push(toDateOnly(candidate));
+  }
+  return dates;
+}
+
+/** Local-date inverse of parseDateOnly. */
+function toDateOnly(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * Create an event, attach its audience, and optionally notify.
  * §22 "one-click maps": if the organizer typed an address but no maps link,
  * generate one so every event has a tappable direction link on a phone.
+ *
+ * With `recurrence` set this creates the whole series in two inserts: one row
+ * per occurrence sharing a series_id, then every audience row at once. Each
+ * occurrence is an ordinary event afterwards — own RSVPs, own cancelled flag —
+ * so the calendar and iCal feed need no series-awareness.
  */
 export async function createEvent(
   input: EventInput,
   audiences: AudienceSelection[],
-  options: { createdBy: string; notify?: boolean } = { createdBy: "" },
+  options: {
+    createdBy: string;
+    notify?: boolean;
+    recurrence?: RecurrenceInput;
+  } = { createdBy: "" },
 ): Promise<OrgEvent> {
   const supabase = await createClient();
 
+  const dates = options.recurrence
+    ? expandRecurrence(input.event_date, options.recurrence)
+    : [input.event_date];
+  if (dates.length === 0) dates.push(input.event_date);
+
+  const seriesId = dates.length > 1 ? crypto.randomUUID() : null;
+  const shared = {
+    ...input,
+    maps_url: input.maps_url || autoMapsUrl(input.location_address),
+    created_by: options.createdBy || null,
+    series_id: seriesId,
+  };
+
   const { data, error } = await supabase
     .from("events")
-    .insert({
-      ...input,
-      maps_url: input.maps_url || autoMapsUrl(input.location_address),
-      created_by: options.createdBy || null,
-    })
-    .select()
-    .single();
+    .insert(dates.map((event_date) => ({ ...shared, event_date })))
+    .select();
 
   if (error) throw new Error(`Failed to create event: ${error.message}`);
 
-  await replaceEventAudiences(data.id, audiences);
+  const rows = (data ?? []) as OrgEvent[];
+  const first = rows.find((row) => row.event_date === dates[0]) ?? rows[0];
+  if (!first) throw new Error("Failed to create event: nothing was inserted");
 
-  if (options.notify) {
-    await notifyEvent(data, audiences, "New event");
+  const audienceInsert = rows.flatMap((row) => audienceRows(row.id, audiences));
+  if (audienceInsert.length > 0) {
+    const { error: audienceError } = await supabase
+      .from("event_audiences")
+      .insert(audienceInsert);
+    if (audienceError) {
+      throw new Error(`Failed to set event audience: ${audienceError.message}`);
+    }
   }
 
-  return data;
+  if (options.notify) {
+    // A series sends one email about the first date — not one per occurrence.
+    const repeatLine =
+      seriesId && options.recurrence
+        ? `Repeats ${REPEAT_LABELS[options.recurrence.frequency]} through ${formatDate(
+            options.recurrence.until,
+            "full",
+          )} (${dates.length} dates).`
+        : undefined;
+    await notifyEvent(first, audiences, "New event", repeatLine);
+  }
+
+  return first;
 }
 
 export async function updateEvent(
@@ -328,6 +431,34 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (error) throw new Error(`Failed to delete event: ${error.message}`);
 }
 
+/**
+ * Cancel every occurrence of a series from a date forward. Past occurrences
+ * are left alone — they already happened, and their attendance history stays.
+ */
+export async function cancelEventSeries(
+  seriesId: string,
+  fromDate: string,
+): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("events")
+    .update({ cancelled: true })
+    .eq("series_id", seriesId)
+    .gte("event_date", fromDate);
+  if (error) throw new Error(`Failed to cancel series: ${error.message}`);
+}
+
+function audienceRows(eventId: string, audiences: AudienceSelection[]) {
+  return audiences.map((a) => ({
+    event_id: eventId,
+    kind: a.kind,
+    team_id: a.team_id ?? null,
+    group_id: a.group_id ?? null,
+    player_id: a.player_id ?? null,
+    profile_id: a.profile_id ?? null,
+  }));
+}
+
 async function replaceEventAudiences(
   eventId: string,
   audiences: AudienceSelection[],
@@ -337,16 +468,9 @@ async function replaceEventAudiences(
   await supabase.from("event_audiences").delete().eq("event_id", eventId);
   if (audiences.length === 0) return;
 
-  const { error } = await supabase.from("event_audiences").insert(
-    audiences.map((a) => ({
-      event_id: eventId,
-      kind: a.kind,
-      team_id: a.team_id ?? null,
-      group_id: a.group_id ?? null,
-      player_id: a.player_id ?? null,
-      profile_id: a.profile_id ?? null,
-    })),
-  );
+  const { error } = await supabase
+    .from("event_audiences")
+    .insert(audienceRows(eventId, audiences));
 
   if (error) throw new Error(`Failed to set event audience: ${error.message}`);
 }
@@ -356,6 +480,7 @@ export async function notifyEvent(
   event: OrgEvent,
   audiences: AudienceSelection[],
   prefix = "Event update",
+  extraLine?: string,
 ): Promise<void> {
   const recipients = await resolveAudienceRecipients(audiences);
   if (recipients.length === 0) return;
@@ -376,6 +501,7 @@ export async function notifyEvent(
     event.location_address ?? "",
     event.uniform ? `Uniform: ${event.uniform}` : "",
     event.description ?? "",
+    extraLine ?? "",
     "",
     event.rsvp_required ? "Please RSVP from your dashboard." : "",
   ].filter(Boolean);

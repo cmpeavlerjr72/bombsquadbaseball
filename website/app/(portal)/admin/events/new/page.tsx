@@ -66,6 +66,24 @@ export default async function NewEventPage({
             />
             <FormField label="Start time" name="start_time" type="time" />
             <FormField label="End time" name="end_time" type="time" />
+            <FormSelect
+              label="Repeats"
+              name="repeat"
+              defaultValue="none"
+              hint="Weekly practice? Set it once here instead of creating each week by hand."
+            >
+              <option value="none">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Every 2 weeks</option>
+              <option value="monthly">Monthly</option>
+            </FormSelect>
+            <FormField
+              label="Repeats through"
+              name="repeat_until"
+              type="date"
+              hint="Copies of this event are created through this date (max 60)."
+            />
           </div>
 
           <div className="mt-4">

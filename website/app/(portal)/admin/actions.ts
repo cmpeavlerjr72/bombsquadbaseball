@@ -6,7 +6,15 @@ import { requireAdmin, requirePermission, requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { parseAudienceForm } from "@/lib/audiences";
 import { createAnnouncement } from "@/lib/announcements";
-import { createEvent, updateEvent, setEventCancelled } from "@/lib/events";
+import {
+  createEvent,
+  updateEvent,
+  setEventCancelled,
+  cancelEventSeries,
+  expandRecurrence,
+  type RecurrenceInput,
+  type RepeatFrequency,
+} from "@/lib/events";
 import {
   assignCoach,
   assignPlayersToTeam,
@@ -20,7 +28,13 @@ import { addPlayersToGroups, createGroup, setGroupArchived } from "@/lib/groups"
 import { setPlayerStatus } from "@/lib/players";
 import { createBulkCharges, createCharge, recordManualPayment, voidCharge } from "@/lib/payments";
 import { setRegistrationStatus } from "@/lib/registration";
-import { createSponsor, deleteSponsor, updateSponsor } from "@/lib/sponsors";
+import {
+  SPONSOR_TIERS,
+  createSponsor,
+  deleteSponsor,
+  updateSponsor,
+  uploadSponsorLogo,
+} from "@/lib/sponsors";
 import { ALL_PERMISSIONS } from "@/lib/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import type {
@@ -238,6 +252,23 @@ function readEvent(formData: FormData) {
   };
 }
 
+/** The repeat controls live only on the new-event form, not in readEvent —
+ *  saveEvent edits a single occurrence and must never fan out. */
+function readRecurrence(formData: FormData, eventDate: string): RecurrenceInput | null {
+  const repeat = String(formData.get("repeat") ?? "none");
+  if (repeat === "none") return null;
+
+  const until = String(formData.get("repeat_until") ?? "").trim();
+  if (!until || until < eventDate) {
+    redirect(
+      `/admin/events/new?error=${encodeURIComponent(
+        "A repeating event needs a 'repeats through' date on or after the event date.",
+      )}`,
+    );
+  }
+  return { frequency: repeat as RepeatFrequency, until };
+}
+
 export async function newEvent(formData: FormData) {
   const profile = await requirePermission("events.create");
   const input = readEvent(formData);
@@ -255,13 +286,19 @@ export async function newEvent(formData: FormData) {
     );
   }
 
+  const recurrence = readRecurrence(formData, input.event_date);
   const event = await createEvent(input, audiences, {
     createdBy: profile.id,
     notify: formData.get("notify") === "on",
+    recurrence: recurrence ?? undefined,
   });
 
   revalidatePath("/calendar");
   revalidatePath("/admin/events");
+
+  // expandRecurrence is pure, so re-running it just to count is safe.
+  const total = recurrence ? expandRecurrence(input.event_date, recurrence).length : 1;
+  if (total > 1) redirect(`/admin/events?createdSeries=${total}`);
   redirect(`/events/${event.id}`);
 }
 
@@ -287,6 +324,21 @@ export async function cancelEvent(formData: FormData) {
 
   revalidatePath(`/events/${eventId}`);
   revalidatePath("/calendar");
+  redirect(`/events/${eventId}`);
+}
+
+/** Cancel this occurrence and everything after it in the same series. */
+export async function cancelSeries(formData: FormData) {
+  await requirePermission("events.create");
+  const eventId = String(formData.get("event_id") ?? "");
+  const seriesId = String(formData.get("series_id") ?? "");
+  const fromDate = String(formData.get("from_date") ?? "");
+
+  if (seriesId && fromDate) await cancelEventSeries(seriesId, fromDate);
+
+  revalidatePath(`/events/${eventId}`);
+  revalidatePath("/calendar");
+  revalidatePath("/admin/events");
   redirect(`/events/${eventId}`);
 }
 
@@ -412,17 +464,65 @@ export async function newSponsor(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) redirect(`/admin/sponsors?error=${encodeURIComponent("Sponsor name is required.")}`);
 
+  // A photo taken/picked on the admin's phone wins over a pasted URL.
+  let logoUrl = String(formData.get("logo_url") ?? "").trim() || null;
+  const logo = formData.get("logo");
+  if (logo instanceof File && logo.size > 0) {
+    const uploaded = await uploadSponsorLogo(logo, name);
+    if ("error" in uploaded) {
+      redirect(`/admin/sponsors?error=${encodeURIComponent(uploaded.error)}`);
+    }
+    logoUrl = uploaded.url;
+  }
+
   await createSponsor({
     name,
     website_url: String(formData.get("website_url") ?? "").trim() || null,
-    logo_url: String(formData.get("logo_url") ?? "").trim() || null,
-    tier: String(formData.get("tier") ?? "supporter"),
+    logo_url: logoUrl,
+    tier: String(formData.get("tier") ?? "single"),
     blurb: String(formData.get("blurb") ?? "").trim() || null,
   });
 
   revalidatePath("/admin/sponsors");
   revalidatePath("/sponsors");
   redirect("/admin/sponsors?created=1");
+}
+
+/** Move an existing sponsor to a different tier (row control on the list). */
+export async function setSponsorTier(formData: FormData) {
+  await requirePermission("sponsors.manage");
+  const sponsorId = String(formData.get("sponsor_id") ?? "");
+  const tier = String(formData.get("tier") ?? "");
+
+  if (sponsorId && SPONSOR_TIERS.some((t) => t.key === tier)) {
+    await updateSponsor(sponsorId, { tier });
+  }
+
+  revalidatePath("/admin/sponsors");
+  revalidatePath("/sponsors");
+  redirect("/admin/sponsors?updated=1");
+}
+
+/** Swap an existing sponsor's logo for a freshly uploaded photo. */
+export async function replaceSponsorLogo(formData: FormData) {
+  await requirePermission("sponsors.manage");
+  const sponsorId = String(formData.get("sponsor_id") ?? "");
+  const name = String(formData.get("sponsor_name") ?? "sponsor");
+  const logo = formData.get("logo");
+
+  if (!sponsorId || !(logo instanceof File) || logo.size === 0) {
+    redirect(`/admin/sponsors?error=${encodeURIComponent("Choose a photo to upload.")}`);
+  }
+
+  const uploaded = await uploadSponsorLogo(logo, name);
+  if ("error" in uploaded) {
+    redirect(`/admin/sponsors?error=${encodeURIComponent(uploaded.error)}`);
+  }
+  await updateSponsor(sponsorId, { logo_url: uploaded.url });
+
+  revalidatePath("/admin/sponsors");
+  revalidatePath("/sponsors");
+  redirect("/admin/sponsors?updated=1");
 }
 
 export async function toggleSponsor(formData: FormData) {

@@ -39,6 +39,17 @@ const nextConfig: NextConfig = {
   // Next.js blocking it as a cross-origin request. Safe to remove if you stop
   // tunneling. See: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
   allowedDevOrigins: ["*.trycloudflare.com"],
+
+  experimental: {
+    serverActions: {
+      // Server actions default to a 1 MB request body, which a phone photo
+      // blows past immediately. 8 MB covers the 5 MB sponsor-logo cap plus
+      // multipart overhead and leaves room for document uploads; the real
+      // per-file limits are enforced in the actions and by each storage
+      // bucket's file_size_limit.
+      bodySizeLimit: "8mb",
+    },
+  },
 };
 
 export default nextConfig;

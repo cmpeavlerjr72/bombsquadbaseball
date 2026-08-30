@@ -5,6 +5,11 @@ import { Section } from "@/components/ui/Section";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { listSponsorsByTier } from "@/lib/sponsors";
 import { site } from "@/content/site.config";
+import {
+  familySponsorshipNote,
+  sponsorTiers,
+  sponsorshipIntro,
+} from "@/content/sponsors";
 
 export const metadata: Metadata = {
   title: "Our sponsors",
@@ -95,16 +100,43 @@ export default async function SponsorsPage() {
         )}
       </Section>
 
+      {/* Tier cards — copy comes from content/sponsors.ts, edit it there. */}
       <Section tone="alt">
         <Container>
-          <div className="text-center">
-            <h2 className="text-2xl font-extrabold tracking-tight text-ink">
-              Want to sponsor {site.shortName}?
-            </h2>
-            <p className="mx-auto mt-2 max-w-xl text-muted">
-              Sponsorship keeps travel costs down for our families and puts your
-              business in front of the local baseball community all season.
-            </p>
+          <SectionHeading
+            eyebrow="Join the team"
+            title="Become a sponsor"
+            subtitle={sponsorshipIntro}
+          />
+
+          <ul className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {sponsorTiers.map((tier) => (
+              <li
+                key={tier.key}
+                className="flex h-full flex-col rounded-xl border border-border bg-surface p-6"
+              >
+                <h3 className="text-sm font-bold uppercase tracking-widest text-primary">
+                  {tier.label}
+                </h3>
+                <p className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
+                  {tier.price}
+                </p>
+                <ul className="mt-4 space-y-2 text-sm text-muted">
+                  {tier.benefits.map((benefit) => (
+                    <li key={benefit} className="flex gap-2">
+                      <span aria-hidden className="mt-0.5 text-primary">
+                        ✓
+                      </span>
+                      {benefit}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-10 text-center">
+            <p className="mx-auto max-w-2xl text-sm text-muted">{familySponsorshipNote}</p>
             <a
               href={`mailto:${site.email}?subject=Sponsorship`}
               className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"

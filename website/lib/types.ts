@@ -300,6 +300,8 @@ export type OrgEvent = {
   uniform: string | null;
   rsvp_required: boolean;
   cancelled: boolean;
+  /** Shared by every occurrence of a repeating event; null for one-offs. */
+  series_id: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -537,6 +539,8 @@ export type StoreProduct = {
   category: string;
   price_cents: number;
   image_url: string | null;
+  /** Stripe Payment Link pasted by the admin — see /admin/store. */
+  payment_link_url: string | null;
   is_gift_card: boolean;
   active: boolean;
   created_at: string;
