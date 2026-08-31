@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
@@ -214,16 +215,16 @@ export async function createPlayer(
 ): Promise<Player> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("players")
-    .insert(input)
-    .select()
-    .single();
-
+  // No RETURNING on this insert: the players SELECT policy (can_view_player)
+  // only passes once the guardian link exists, so a parent asking for the new
+  // row back here is denied by RLS. Generate the id ourselves, link the
+  // guardian, and only then read the row back.
+  const id = randomUUID();
+  const { error } = await supabase.from("players").insert({ ...input, id });
   if (error) throw new Error(`Failed to create player: ${error.message}`);
 
   const { error: linkError } = await supabase.from("player_guardians").insert({
-    player_id: data.id,
+    player_id: id,
     profile_id: guardianProfileId,
     is_primary: true,
     can_edit: true,
@@ -233,6 +234,13 @@ export async function createPlayer(
     throw new Error(`Player created but guardian link failed: ${linkError.message}`);
   }
 
+  const { data, error: readError } = await supabase
+    .from("players")
+    .select()
+    .eq("id", id)
+    .single();
+
+  if (readError) throw new Error(`Failed to load new player: ${readError.message}`);
   return data;
 }
 

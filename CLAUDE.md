@@ -404,9 +404,9 @@ Record notable decisions here with dates so the reasoning survives.
     Use port 5432 (session mode) for DDL — the 6543 transaction pooler cannot run all of it.
   - Code pushed to **https://github.com/cmpeavlerjr72/bombsquadbaseball** (branch `main`).
   - ✅ **Redirect URLs configured 2026-08-07** — see the entry below.
-    Note the **default Supabase SMTP only delivers to project team members and is
+    ~~Note the **default Supabase SMTP only delivers to project team members and is
     rate-limited to a few emails per hour** — custom SMTP is required before real
-    families register. 🔲
+    families register.~~ ✅ **Resolved 2026-08-30** — Resend custom SMTP (see below).
   - 🔲 Stripe keys not supplied yet; `/payments` and `/store` show a "not configured"
     notice and the checkout button is disabled until `STRIPE_SECRET_KEY` is set.
 - **2026-08-07** — **First real signup, and the two bugs it exposed.** The client
@@ -481,3 +481,40 @@ Record notable decisions here with dates so the reasoning survives.
     message (iOS converts library picks to JPEG automatically). Required
     `experimental.serverActions.bodySizeLimit: "8mb"` in `next.config.ts` (Next default
     is 1 MB — this was silently capping document uploads too).
+- **2026-08-30** — **Email is live: Resend custom SMTP.** Real families signing up hit
+  Supabase's built-in mailer allowance (a few emails/hour) — signups themselves then
+  fail with "email rate limit exceeded" (429, no account created; those people must
+  retry). Fix, done same day:
+  - **Resend** is the transactional email provider (free tier, 3k emails/month; fits
+    the existing `lib/notify/email.ts` adapter). Domain `bombsquadnation.com` verified
+    (DKIM/SPF); Supabase → Authentication → Emails → SMTP now points at
+    `smtp.resend.com:465`, user `resend`, password = the Resend API key, sender
+    `noreply@bombsquadnation.com` (display name "Bomb Squad Nation").
+  - **Verified end-to-end**: triggered `POST /auth/v1/recover` and inspected the
+    delivered message's headers in Gmail — dkim=pass (d=bombsquadnation.com), spf=pass,
+    dmarc=pass, landed in inbox. The `X-Pm-Metadata-Project-Ref` header proves it left
+    via the project's custom SMTP.
+  - One casualty from the rate-limited era: a parent signed up 2026-08-27, never got
+    the confirmation email, was stuck 3 days. Admin-confirmed via
+    `PUT /auth/v1/admin/users/{id}` `{"email_confirm": true}` — safe because they set
+    their own password at signup.
+  - 🔲 **Unconfirmed**: raise Authentication → Rate Limits "emails per hour" (default
+    30 once custom SMTP is on), and set `EMAIL_PROVIDER=resend` + `RESEND_API_KEY` on
+    Render (separate from the Supabase side — without them, announcement/messaging
+    emails still go to the console driver, i.e. nowhere) then redeploy.
+- **2026-08-30** — **Parents could not add players — RLS vs `INSERT … RETURNING`.**
+  First real parent to try `/players/new` hit a hard error; the admin account never
+  did. Cause: `createPlayer` used `.insert(...).select().single()`, and Postgres
+  applies the table's **SELECT policies to rows a RETURNING clause hands back**. The
+  players SELECT policy is `can_view_player()` — guardian link or coach or admin —
+  and the guardian link is only inserted *after* the player, so for a parent the
+  insert itself failed (403, 42501 "new row violates row-level security policy").
+  Admins pass via `players_admin_all`, which is why every admin-side test worked.
+  Fix in `lib/players.ts`: generate the UUID in code, insert with no `.select()`
+  (return=minimal), insert the `player_guardians` row, then read the player back.
+  Reproduced and verified against the live DB with a throwaway parent account
+  (old path 403 → new path 201/201/200, age trigger fired; test data deleted).
+  **Rule: never `.insert().select()` on a table whose SELECT policy depends on a
+  link row that doesn't exist yet** — audit candidates found and left alone
+  because their callers are staff/admin: `documents.ts`, `messages.ts` (sender is
+  a participant), `groups/teams/sponsors/store/registration` (admin-only).
